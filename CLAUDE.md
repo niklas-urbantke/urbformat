@@ -18,8 +18,9 @@ Jede neue Session muss allein aus dem Repo wissen, wo das Projekt steht. Deshalb
 
 ## Git
 
-- Rein lokal arbeiten. Ein Remote wird erst angelegt und gepusht, wenn der Nutzer den Push auf ein
-  bestimmtes Repository ausdrücklich anordnet.
+- Rein lokal arbeiten. Gepusht wird nur, wenn der Nutzer den Push ausdrücklich anordnet.
+- Remote `origin`: https://github.com/niklas-urbantke/urbformat (öffentlich, Standard-Branch `main`).
+  Alles, was gepusht wird, ist damit öffentlich sichtbar.
 - Nach jeder Änderung selbstständig committen, ohne vorher zu fragen. Diese Freigabe hat der Nutzer
   am 2026-12-19 erteilt. Sie gilt nur für Commits, nicht für Push, Release oder neue Branches auf
   einem Remote. Bei jedem Commit trotzdem zeigen, welche Dateien drin sind und wie die Message lautet.
