@@ -7,7 +7,9 @@ Linux, formatiert Laufwerke und prüft sie auf Fehler. Funktionsumfang und Teile
 [Rufus](https://github.com/pbatard/rufus) von Pete Batard. urbformat bringt diesen Funktionsumfang auf
 alle drei Plattformen.
 
-![Hauptfenster von urbformat](docs/screenshots/main-window.png)
+| Hell | Dunkel |
+|---|---|
+| ![Hauptfenster von urbformat im hellen Design](docs/screenshots/main-window.png) | ![Hauptfenster von urbformat im dunklen Design](docs/screenshots/main-window-dark.png) |
 
 ## Status
 
@@ -17,7 +19,8 @@ Frühe Entwicklung. Funktionsfähig sind bisher:
 - Erkennung von Images: ISO 9660, ISOHybrid, El Torito, MBR, GPT und komprimierte Images
 - Schreiben im DD-Modus über die Kommandozeile, auch aus gz, xz, bz2 und zstd, mit Verifizierung
 - Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
-- Grafische Oberfläche mit Laufwerksliste, Image-Erkennung und Prüfsummen
+- Grafische Oberfläche mit eigener Titelleiste, hellem und dunklem Design, Laufwerksliste,
+  Image-Erkennung und Prüfsummen
 
 Schreiben aus der Oberfläche, der ISO-Modus sowie Windows und macOS folgen. Den genauen Stand
 beschreibt [docs/STATUS.md](docs/STATUS.md), den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).

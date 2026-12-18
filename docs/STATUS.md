@@ -14,10 +14,11 @@ Vorhanden:
 - Plattformschicht Linux: Laufwerke aus sysfs, Systemlaufwerke werden erkannt (auch über LUKS, LVM,
   Btrfs und Swap), externe USB-Festplatten nur auf Wunsch, Öffnen mit `O_EXCL` und erneuter Prüfung
 - Kommandozeile `urbformat` mit `list`, `inspect`, `hash`, `write`
-- Oberfläche (Tauri 2, urbDesign, Aufbau nach Rufus): Laufwerksliste, Image-Auswahl mit Erkennung,
-  Prüfsummen. Noch nicht umgesetzte Optionen sind sichtbar, aber gesperrt.
-- CI-Workflow für Linux, Windows und macOS (`.github/workflows/ci.yml`), noch nie gelaufen, weil
-  noch nicht gepusht
+- Oberfläche (Tauri 2, urbDesign, Aufbau nach Rufus): eigene Titelleiste statt Systemrahmen,
+  Laufwerksliste, Image-Auswahl mit Erkennung, Prüfsummen. Noch nicht umgesetzte Optionen sind
+  sichtbar, aber gesperrt.
+- CI-Workflow für Linux, Windows und macOS (`.github/workflows/ci.yml`)
+- Gepusht nach `origin/main` (GitHub)
 - Regelprüfung per Git-Hook, inzwischen auch für die Token-Regeln von urbDesign
 
 Tests: 35 Rust-Tests, 30 Tests für die Regelprüfung.
@@ -32,6 +33,8 @@ Tests: 35 Rust-Tests, 30 Tests für die Regelprüfung.
 - Oberflächentexte sind fest auf Deutsch, die Kommandozeile auf Englisch. Übersetzungen fehlen.
 - Abbruch per Strg+C in der Kommandozeile bricht hart ab
 - Platzhalter-Icon, kein echtes Logo
+- Titelleiste unter Windows und macOS nur über die Plattform-Konfiguration vorbereitet, dort noch
+  nicht gesehen. Unter Linux fehlen dem rahmenlosen Fenster Schatten und Ziehkanten zum Vergrößern.
 
 ## Nächster Schritt
 
