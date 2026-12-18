@@ -33,3 +33,11 @@ export async function chooseImage() {
 export function closeWindow() {
   return getCurrentWindow().close();
 }
+
+export function minimizeWindow() {
+  return getCurrentWindow().minimize();
+}
+
+export function toggleMaximizeWindow() {
+  return getCurrentWindow().toggleMaximize();
+}

@@ -12,6 +12,25 @@
   <script type="module" src="scripts/main.js"></script>
 </head>
 <body>
+  <div class="window">
+  <!-- Eigene Titelleiste statt des Systemrahmens. Unter macOS bleiben die
+       nativen Ampelknöpfe, die eigenen Knöpfe werden dort ausgeblendet. -->
+  <header class="titlebar" data-tauri-drag-region>
+    <img class="titlebar__icon" src="assets/app-icon.png" alt="" data-tauri-drag-region>
+    <span class="titlebar__title" data-tauri-drag-region>urbformat</span>
+    <div class="titlebar__controls">
+      <button id="window-minimize" class="titlebar__button" type="button" title="Minimieren" aria-label="Minimieren">
+        <svg class="icon icon--sm" aria-hidden="true"><use href="#minus"></use></svg>
+      </button>
+      <button id="window-maximize" class="titlebar__button" type="button" title="Maximieren" aria-label="Maximieren">
+        <svg class="icon icon--sm" aria-hidden="true"><use href="#maximize"></use></svg>
+      </button>
+      <button id="window-close" class="titlebar__button titlebar__button--close" type="button" title="Schließen" aria-label="Schließen">
+        <svg class="icon icon--sm" aria-hidden="true"><use href="#x"></use></svg>
+      </button>
+    </div>
+  </header>
+
   <!-- Aufbau angelehnt an Rufus: Laufwerk, Formatierung, Status, Aktionen. -->
   <main class="app stack">
     <section class="card card--glass">
@@ -153,5 +172,6 @@
 
     <p id="device-count" class="help statusbar"></p>
   </main>
+  </div>
 </body>
 </html>
