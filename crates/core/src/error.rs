@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/// Errors of the core operations.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("operation cancelled")]
+    Cancelled,
+
+    #[error("verification failed at byte offset {offset}")]
+    VerifyMismatch { offset: u64 },
+
+    #[error("target is too small: the image needs {needed} bytes, the target has {available} bytes")]
+    TargetTooSmall { needed: u64, available: u64 },
+
+    #[error("unknown hash algorithm: {0}")]
+    UnknownHashAlgorithm(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

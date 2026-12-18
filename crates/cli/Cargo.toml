@@ -1,0 +1,16 @@
+[package]
+name = "urbformat-cli"
+description = "Command line interface of urbformat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "urbformat"
+path = "src/main.rs"
+
+[dependencies]
+urbformat-core.workspace = true
+urbformat-platform.workspace = true
+clap.workspace = true

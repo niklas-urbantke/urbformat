@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Platform-independent core of urbformat.
+//!
+//! Nothing in this crate talks to the operating system directly. Drives are
+//! handled as plain `Read`/`Write`/`Seek` objects, so every function can be
+//! tested against ordinary files.
+
+pub mod error;
+pub mod hash;
+pub mod image;
+pub mod progress;
+pub mod source;
+pub mod write;
+
+pub use error::{Error, Result};
