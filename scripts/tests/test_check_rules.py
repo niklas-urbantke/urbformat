@@ -96,6 +96,28 @@ class InlineStyleTests(unittest.TestCase):
         self.assertEqual(messages("ui.rs", 'provider.load_from_string(include_str!("style.css"));'), [])
 
 
+class DesignTokenTests(unittest.TestCase):
+    def test_semantic_tokens_are_allowed(self):
+        self.assertEqual(messages("app.css", ".x { color: var(--color-text); background-color: var(--color-bg); }"), [])
+
+    def test_primitive_tokens_are_rejected(self):
+        self.assertTrue(messages("app.css", ".x { color: var(--urb" "-azure-600); }"))
+
+    def test_raw_colors_are_rejected(self):
+        self.assertTrue(messages("app.css", ".x { color: #" "1f4e79; }"))
+        self.assertTrue(messages("app.css", ".x { color: rgb" "(0, 0, 0); }"))
+
+    def test_id_selectors_are_not_mistaken_for_colors(self):
+        self.assertEqual(messages("app.css", "#add { color: var(--color-text); }"), [])
+
+    def test_background_shorthand_is_rejected(self):
+        self.assertTrue(messages("app.css", ".x { background: var(--color-bg); }"))
+
+    def test_vendored_files_are_skipped(self):
+        self.assertTrue(check_rules.is_vendored("app/ui/vendor/urbdesign/components.css"))
+        self.assertFalse(check_rules.is_vendored("app/ui/styles/app.css"))
+
+
 class CommitMessageTests(unittest.TestCase):
     def test_co_author_line_is_rejected(self):
         self.assertTrue(check_rules.check_commit_message("Fix\n\nCo-Authored-By: Someone <a@b.c>"))

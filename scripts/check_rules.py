@@ -79,6 +79,18 @@ CODE_STYLE_PATTERNS = [
     re.compile(r"setStyleSheet\s*\(\s*[\"']"),
 ]
 
+# Regeln des Design-Systems urbDesign für eigene Stylesheets: nur semantische
+# Tokens, keine Primitive (--urb-*), keine rohen Farben, keine background-Kurzform.
+DESIGN_TOKEN_PATTERNS = [
+    (re.compile(r"--urb-"), "Primitiv-Token (--urb-*) benutzt, nur semantische Tokens verwenden"),
+    (re.compile(r":[^;{]*#[0-9a-fA-F]{3,8}\b"), "roher Farbwert (#hex), semantisches Token verwenden"),
+    (re.compile(r"\b(rgba?|hsla?)\("), "roher Farbwert (rgb/hsl), semantisches Token verwenden"),
+    (re.compile(r"(?<![-\w])background\s*:"), "background-Kurzform, background-color oder background-image verwenden"),
+]
+
+# Unverändert übernommene Fremddateien werden nicht geprüft.
+VENDOR_DIRECTORY = "vendor"
+
 # Hinweise auf KI-Urheberschaft in Commit-Messages.
 COMMIT_ATTRIBUTION_PATTERNS = [
     re.compile(r"co-authored-by", re.IGNORECASE),
@@ -136,6 +148,10 @@ def check_text(path, text):
             for pattern in CODE_STYLE_PATTERNS:
                 if pattern.search(line):
                     report("CSS als String im Code gefunden, in eigene Datei auslagern")
+        if suffix == ".css":
+            for pattern, message in DESIGN_TOKEN_PATTERNS:
+                if pattern.search(line):
+                    report(message)
 
     return violations
 
@@ -176,9 +192,15 @@ def tracked_files():
     return [name for name in names.decode("utf-8").split("\0") if name]
 
 
+def is_vendored(path):
+    return VENDOR_DIRECTORY in PurePosixPath(path).parts
+
+
 def check_files(paths, read):
     violations = []
     for path in paths:
+        if is_vendored(path):
+            continue
         text, errors = decode(path, read(path))
         violations.extend(errors)
         if text is not None:
