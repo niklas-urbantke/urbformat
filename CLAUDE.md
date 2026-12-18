@@ -21,9 +21,10 @@ Jede neue Session muss allein aus dem Repo wissen, wo das Projekt steht. Deshalb
 - Rein lokal arbeiten. Gepusht wird nur, wenn der Nutzer den Push ausdrücklich anordnet.
 - Remote `origin`: https://github.com/niklas-urbantke/urbformat (öffentlich, Standard-Branch `main`).
   Alles, was gepusht wird, ist damit öffentlich sichtbar.
-- Nach jeder Änderung selbstständig committen, ohne vorher zu fragen. Diese Freigabe hat der Nutzer
-  am 2026-12-19 erteilt. Sie gilt nur für Commits, nicht für Push, Release oder neue Branches auf
-  einem Remote. Bei jedem Commit trotzdem zeigen, welche Dateien drin sind und wie die Message lautet.
+- Volle automatische Commit-Freigabe (vom Nutzer am 2026-12-19 erteilt): selbstständig committen,
+  ohne vorher zu fragen, in sinnvollen kleinen Schritten, je Thema ein Commit. Sie gilt nur für
+  Commits, nicht für Push, Release oder neue Branches auf einem Remote. Am Ende einer Anfrage
+  zeigen, welche Commits entstanden sind (Message und Dateien).
 - Mehrzeilige Commit-Messages in eine Datei schreiben und mit `git commit -F <datei>` committen.
 - Keine KI-Kennzeichnung, nirgends: kein `Co-Authored-By`, keine Claude- oder Anthropic-Zeile, weder in
   Commits noch in Code, README oder Release-Texten. Autor ist immer die Git-Identität des Nutzers.
