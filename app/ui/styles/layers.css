@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Legt die Rangfolge der Ebenen fest, bevor die übrigen Stylesheets laden.
+   Spätere Ebenen gewinnen, ganz ohne !important. */
+@layer tokens, base, components, app;

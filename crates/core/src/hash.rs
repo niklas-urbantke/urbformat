@@ -18,9 +18,13 @@ const CHUNK_SIZE: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum HashAlgorithm {
+    #[serde(rename = "MD5")]
     Md5,
+    #[serde(rename = "SHA-1")]
     Sha1,
+    #[serde(rename = "SHA-256")]
     Sha256,
+    #[serde(rename = "SHA-512")]
     Sha512,
 }
 

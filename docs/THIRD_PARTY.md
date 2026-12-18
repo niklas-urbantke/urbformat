@@ -8,8 +8,7 @@ Geänderte Dateien bekommen zusätzlich einen kurzen Hinweis auf die Änderung m
 
 | Datei im Projekt | Herkunft | Version/Commit | Lizenz | Geändert |
 |---|---|---|---|---|
-
-Noch keine Einträge.
+| `app/ui/vendor/urbdesign/tokens.css`, `components.css`, `icons.svg`, `theme.js` | [urbdesign-basic](https://github.com/niklas-urbantke/urbdesign-basic), eigenes Design-System | `2c9b6d9` (2026-09-14) | eigenes Projekt, keine Lizenzdatei | nein |
 
 ## Mitgelieferte Binärdateien
 

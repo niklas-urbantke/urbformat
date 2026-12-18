@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Dünne Schicht über die Tauri-Brücke, damit der Rest der Oberfläche
+// nichts von Tauri wissen muss.
+
+const { invoke } = window.__TAURI__.core;
+const { open } = window.__TAURI__.dialog;
+const { getCurrentWindow } = window.__TAURI__.window;
+
+export function listDevices(includeFixed) {
+  return invoke("list_devices", { includeFixed });
+}
+
+export function inspectImage(path) {
+  return invoke("inspect_image", { path });
+}
+
+export function hashImage(path) {
+  return invoke("hash_image", { path });
+}
+
+export async function chooseImage() {
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    filters: [
+      { name: "Images", extensions: ["iso", "img", "bin", "raw", "gz", "xz", "bz2", "zst", "vhd", "vhdx"] },
+      { name: "Alle Dateien", extensions: ["*"] },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export function closeWindow() {
+  return getCurrentWindow().close();
+}

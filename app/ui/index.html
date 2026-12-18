@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>urbformat</title>
+  <link rel="stylesheet" href="styles/layers.css">
+  <link rel="stylesheet" href="vendor/urbdesign/tokens.css">
+  <link rel="stylesheet" href="vendor/urbdesign/components.css">
+  <link rel="stylesheet" href="styles/app.css">
+  <script src="vendor/urbdesign/theme.js"></script>
+  <script type="module" src="scripts/main.js"></script>
+</head>
+<body>
+  <!-- Aufbau angelehnt an Rufus: Laufwerk, Formatierung, Status, Aktionen. -->
+  <main class="app stack">
+    <section class="card card--glass">
+      <h2 class="card__header">Laufwerkseigenschaften</h2>
+      <div class="card__body stack">
+        <div class="field">
+          <label class="label" for="device-select">Laufwerk</label>
+          <div class="cluster cluster--tight">
+            <select id="device-select" class="select grow"></select>
+            <button id="refresh-button" class="btn btn--secondary btn--icon btn--sm" type="button"
+                    title="Laufwerke neu suchen" aria-label="Laufwerke neu suchen">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="#refresh"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="boot-select">Startart</label>
+          <div class="cluster cluster--tight">
+            <select id="boot-select" class="select grow">
+              <option value="image">Disk- oder ISO-Image (bitte auswählen)</option>
+              <option value="none" disabled>Nicht bootfähig</option>
+              <option value="freedos" disabled>FreeDOS</option>
+            </select>
+            <button id="hash-button" class="btn btn--secondary btn--icon btn--sm" type="button" disabled
+                    title="Prüfsummen berechnen" aria-label="Prüfsummen berechnen">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="#shield-check"></use></svg>
+            </button>
+            <button id="select-button" class="btn btn--secondary btn--sm" type="button">Auswahl</button>
+          </div>
+          <p id="image-summary" class="help" hidden></p>
+        </div>
+
+        <div class="columns">
+          <div class="field">
+            <label class="label" for="partition-select">Partitionsschema</label>
+            <select id="partition-select" class="select" disabled>
+              <option>MBR</option>
+              <option>GPT</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="target-select">Zielsystem</label>
+            <select id="target-select" class="select" disabled>
+              <option>BIOS oder UEFI</option>
+              <option>UEFI (ohne CSM)</option>
+              <option>BIOS (oder UEFI-CSM)</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary class="advanced__toggle">
+            <svg class="icon icon--xs" aria-hidden="true"><use href="#chevron-right"></use></svg>
+            Erweiterte Laufwerkseigenschaften
+          </summary>
+          <div class="advanced__body stack">
+            <label class="checkbox">
+              <input id="include-fixed" type="checkbox">
+              Feste Laufwerke und externe Festplatten anzeigen
+            </label>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="card card--glass">
+      <h2 class="card__header">Formatierungsoptionen</h2>
+      <div class="card__body stack">
+        <div class="field">
+          <label class="label" for="label-input">Laufwerksbezeichnung</label>
+          <input id="label-input" class="input" type="text" disabled>
+        </div>
+
+        <div class="columns">
+          <div class="field">
+            <label class="label" for="filesystem-select">Dateisystem</label>
+            <select id="filesystem-select" class="select" disabled>
+              <option>FAT32</option>
+              <option>NTFS</option>
+              <option>exFAT</option>
+              <option>UDF</option>
+              <option>ext4</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="cluster-select">Größe der Zuordnungseinheit</label>
+            <select id="cluster-select" class="select" disabled>
+              <option>Standard</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary class="advanced__toggle">
+            <svg class="icon icon--xs" aria-hidden="true"><use href="#chevron-right"></use></svg>
+            Erweiterte Formatierungsoptionen
+          </summary>
+          <div class="advanced__body stack">
+            <label class="checkbox">
+              <input type="checkbox" checked disabled>
+              Schnellformatierung
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" disabled>
+              Auf defekte Blöcke prüfen
+            </label>
+          </div>
+        </details>
+        <p id="mode-hint" class="help">Formatierungsoptionen folgen mit dem ISO-Modus.</p>
+      </div>
+    </section>
+
+    <section class="card card--glass">
+      <h2 class="card__header">Status</h2>
+      <div class="card__body stack">
+        <div class="progress" id="progress">
+          <div class="progress__bar"></div>
+        </div>
+        <p id="status" class="status" role="status">Bereit</p>
+      </div>
+    </section>
+
+    <div id="hash-panel" class="card card--glass" hidden>
+      <h2 class="card__header">Prüfsummen</h2>
+      <div class="card__body">
+        <dl id="hash-results" class="details details--mono"></dl>
+      </div>
+    </div>
+
+    <footer class="spread">
+      <button class="btn btn--glass btn--sm" type="button" data-theme-toggle></button>
+      <div class="cluster cluster--tight">
+        <button id="start-button" class="btn btn--primary btn--sm" type="button" disabled
+                title="Schreiben aus der Oberfläche folgt mit dem privilegierten Helfer">Start</button>
+        <button id="close-button" class="btn btn--secondary btn--sm" type="button">Schließen</button>
+      </div>
+    </footer>
+
+    <p id="device-count" class="help statusbar"></p>
+  </main>
+</body>
+</html>
