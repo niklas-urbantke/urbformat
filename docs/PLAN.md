@@ -7,9 +7,10 @@ Die Software läuft auf **Windows, macOS und Linux** mit demselben Funktionsumfa
 jeweilige Betriebssystem es zulässt.
 
 Der Funktionsumfang orientiert sich an [Rufus](https://github.com/pbatard/rufus) (Stand: Version 4.16).
-**Es wird kein Code aus Rufus verwendet**, auch nicht in angepasster Form. Freie Bibliotheken und
-Werkzeuge, die Rufus ebenfalls nutzt (etwa GRUB, Syslinux, wimlib, FreeDOS), dürfen wir unabhängig
-davon unter ihren eigenen Lizenzen einsetzen.
+Code aus Rufus darf übernommen und angepasst werden. Das Projekt steht deshalb wie Rufus unter der
+GPLv3. Rufus ist allerdings stark auf die Windows-API zugeschnitten. Übernommen werden vor allem die
+plattformunabhängigen Teile: Erkennung von Images und Bootloadern, Sonderfälle einzelner Distributionen,
+Windows-Anpassungen, Secure-Boot-Prüfung, Übersetzungen und Bootcode-Daten.
 
 ## Zielplattformen
 
@@ -41,7 +42,7 @@ davon unter ihren eigenen Lizenzen einsetzen.
 - Syslinux und GRUB (für Linux-ISOs, passende Versionen werden mitgeliefert oder nachgeladen)
 - Grub4DOS
 - FreeDOS als Standard für DOS-Bootsticks
-- UEFI-Boot von NTFS (Vorgehen offen, siehe `DECISIONS.md`)
+- UEFI-Boot von NTFS über UEFI:NTFS (als Binärdatei mitgeliefert)
 
 ### Windows-Installationsmedien
 

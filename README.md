@@ -3,8 +3,9 @@
 Werkzeug zum Erstellen bootfähiger USB-Laufwerke für Windows, macOS und Linux.
 
 urbformat schreibt ISO- und Disk-Images auf USB-Laufwerke, erstellt Installationssticks für Windows und
-Linux, formatiert Laufwerke und prüft sie auf Fehler. Der Funktionsumfang orientiert sich an Rufus, der
-Code ist eine eigenständige Entwicklung.
+Linux, formatiert Laufwerke und prüft sie auf Fehler. Funktionsumfang und Teile des Codes stammen aus
+[Rufus](https://github.com/pbatard/rufus) von Pete Batard. urbformat bringt diesen Funktionsumfang auf
+alle drei Plattformen.
 
 ## Status
 
@@ -52,4 +53,5 @@ python3 -m unittest discover -s scripts/tests
 
 ## Lizenz
 
-Noch nicht festgelegt.
+GNU General Public License Version 3, siehe [LICENSE](LICENSE). Übernommener Code anderer Projekte
+behält die Copyright-Hinweise seiner Autoren, eine Übersicht steht in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).

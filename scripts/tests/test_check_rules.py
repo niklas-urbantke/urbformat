@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests für scripts/check_rules.py.
 
 Ausführen mit: python3 -m unittest discover -s scripts/tests

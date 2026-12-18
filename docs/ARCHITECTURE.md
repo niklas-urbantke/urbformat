@@ -69,7 +69,7 @@ Entwurf. Die konkrete Ordnerstruktur folgt, sobald der Tech-Stack feststeht (sie
 
 ## Externe Bausteine (Kandidaten)
 
-Lizenzen beeinflussen die Wahl der Projektlizenz (siehe `DECISIONS.md`).
+Alle Bausteine müssen mit der GPLv3 vereinbar sein. Herkunft übernommener Dateien steht in `THIRD_PARTY.md`.
 
 | Baustein | Zweck | Lizenz |
 |---|---|---|
@@ -77,4 +77,6 @@ Lizenzen beeinflussen die Wahl der Projektlizenz (siehe `DECISIONS.md`).
 | wimlib | WIM lesen, aufteilen, anpassen | LGPLv3+ bzw. GPLv3+ |
 | libntfs-3g | NTFS ohne Einhängen schreiben | GPLv2+ |
 | libext2fs (e2fsprogs) | ext2/3/4 schreiben | LGPLv2 (Bibliothek) |
-| eigene Implementierung | FAT/FAT32, exFAT, MBR/GPT, ISO 9660 lesen | Projektlizenz |
+| Rufus | Vorlage und Codequelle für Erkennung, Sonderfälle, Windows-Anpassungen, Secure-Boot-Prüfung, Übersetzungen | GPLv3 |
+| UEFI:NTFS | UEFI-Boot von NTFS-Laufwerken, wird als Binärdatei mitgeliefert | GPLv2+ |
+| eigene Implementierung | FAT/FAT32, exFAT, MBR/GPT, ISO 9660 lesen | GPLv3+ |

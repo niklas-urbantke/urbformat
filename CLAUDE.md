@@ -1,7 +1,7 @@
 # urbformat
 
 Plattformübergreifendes Werkzeug (Windows, macOS, Linux) zum Erstellen bootfähiger USB-Laufwerke.
-Der Funktionsumfang orientiert sich an Rufus, der Code ist vollständig eigener.
+Funktionsvorbild ist Rufus. Code aus Rufus darf übernommen werden, das Projekt steht wie Rufus unter der GPLv3.
 
 **Einstieg in jede neue Session: zuerst `docs/STATUS.md` lesen.**
 
@@ -12,6 +12,7 @@ Jede neue Session muss allein aus dem Repo wissen, wo das Projekt steht. Deshalb
 - `docs/STATUS.md`: aktueller Stand und nächster Schritt. Bei jeder Änderung mit aktualisieren.
 - `docs/PLAN.md`: Funktionsumfang, Plattformen, Phasen.
 - `docs/ARCHITECTURE.md`: Aufbau der Software und wo was hingehört.
+- `docs/THIRD_PARTY.md`: Herkunft und Lizenz übernommenen Codes und mitgelieferter Binärdateien.
 - `docs/DECISIONS.md`: alle Entscheidungen mit Datum und Begründung, dazu die offenen Fragen.
   Neue Entscheidungen des Nutzers sofort dort eintragen.
 
@@ -44,7 +45,11 @@ Jede neue Session muss allein aus dem Repo wissen, wo das Projekt steht. Deshalb
   Funktionsbausteine in eigene Dateien auslagern, wenn es sinnvoll ist.
 - Keine Inline-Styles. CSS und Vergleichbares immer in eigenen Dateien.
 - Tests schreiben, wo sie sinnvoll sind.
-- Keinen Code aus Rufus übernehmen, auch nicht angepasst. Rufus dient nur als Funktionsvorbild.
+- Code aus Rufus (und anderer GPL-kompatibler Software) darf übernommen werden. Dabei gilt:
+  Copyright-Hinweise und Lizenzkopf der Originaldatei bleiben erhalten, geänderte Dateien bekommen einen
+  Hinweis auf die Änderung mit Datum, und die Herkunft wird in `docs/THIRD_PARTY.md` eingetragen.
+- Den Namen Rufus und sein Logo nicht für das Projekt verwenden, damit keine Verwechslung entsteht.
+- Neue eigene Dateien bekommen den Lizenzkopf `SPDX-License-Identifier: GPL-3.0-or-later`.
 
 ## Texte (Code, Doku, README, Commits, Oberfläche)
 

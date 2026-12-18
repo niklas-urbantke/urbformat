@@ -5,10 +5,10 @@ Neue Entscheidungen unten anfügen, mit Datum und Begründung. Erledigte offene 
 
 ## Getroffen
 
-### D-001: Rufus ist Funktionsvorbild, kein Code aus Rufus (2026-12-19)
+### D-001: Rufus ist Funktionsvorbild, kein Code aus Rufus (2026-12-19, aufgehoben durch D-008)
 
-Der Funktionsumfang orientiert sich an Rufus. Code aus Rufus wird nicht verwendet, auch nicht angepasst.
-Damit ist die Projektlizenz nicht an Rufus (GPLv3) gebunden.
+Der Funktionsumfang orientiert sich an Rufus. Code aus Rufus sollte nicht verwendet werden.
+Noch am selben Tag durch D-008 ersetzt.
 
 ### D-002: Zielplattformen Windows, macOS und Linux (2026-12-19)
 
@@ -41,6 +41,20 @@ Regeln, die sich maschinell prüfen lassen, prüft `scripts/check_rules.py` vor 
 keine Gedankenstriche (U+2012 bis U+2015, beide Strichlängen ausdrücklich verboten), korrekte Umlaute,
 gültiges UTF-8, keine Emoji in Markdown, keine Inline-Styles, keine KI-Kennzeichnung in Commit-Messages.
 
+### D-008: Code aus Rufus darf übernommen werden, Lizenz GPLv3 (2026-12-19)
+
+Code aus Rufus darf übernommen und angepasst werden. Das Projekt übernimmt dafür die Lizenz von Rufus:
+GNU GPL Version 3. Eigene Dateien stehen unter `GPL-3.0-or-later`. Übernommene Dateien behalten ihre
+Copyright-Hinweise, Änderungen werden markiert, die Herkunft steht in `THIRD_PARTY.md`.
+Damit sind auch GPL-Bibliotheken wie libntfs-3g direkt einbindbar. Den Namen Rufus und sein Logo
+verwenden wir nicht.
+
+### D-009: UEFI-Boot von NTFS über UEFI:NTFS (2026-12-19)
+
+Mit D-008 ist UEFI:NTFS (GPLv2 oder später, vom Autor von Rufus) lizenzrechtlich unproblematisch und wird
+als Binärdatei mitgeliefert. Windows-Medien mit großer `install.wim` können damit auf NTFS bleiben.
+Das Aufteilen der WIM für FAT32 bleibt als Alternative erhalten.
+
 ## Offen
 
 ### O-1: Tech-Stack
@@ -52,13 +66,9 @@ des jeweiligen Systems), privilegierter Helfer als eigenes Rust-Programm.
 - Tauri: kleine Programme, auf allen drei Plattformen gut unterstützt, Styles natürlich in eigenen CSS-Dateien.
 - Alternative: Qt 6 (C++ oder Rust-Anbindung), wirkt nativer, ist aber schwerer zu bauen und zu verteilen.
 - GTK4 scheidet aus, weil es unter Windows und macOS schlecht integriert ist.
-
-### O-2: Projektlizenz
-
-Seit D-001 frei wählbar. Sie hängt davon ab, wie wir externe Bibliotheken einbinden:
-wird libntfs-3g (GPLv2+) direkt gelinkt, muss das Projekt GPL-kompatibel sein (GPLv3 wäre naheliegend).
-Wer eine freizügige Lizenz (MIT, Apache 2.0) will, muss NTFS selbst implementieren oder als separates
-Programm aufrufen.
+- Rufus ist in C geschrieben und eng mit der Windows-API verwoben. Übernommen würde vor allem Logik
+  (Erkennung, Sonderfälle, Windows-Anpassungen), die sich gut nach Rust portieren lässt. Einzelne
+  plattformunabhängige C-Teile lassen sich bei Bedarf auch direkt einbinden.
 
 ### O-3: Erster Meilenstein
 
@@ -75,13 +85,6 @@ Entscheiden: streichen, nur unter Windows anbieten oder überall.
 Annahme: Nach jedem GitHub-Release werden die Artefakte und Caches der GitHub Actions gelöscht, die
 Dateien am Release selbst bleiben erhalten. Bestätigung durch den Nutzer steht aus.
 
-### O-6: UEFI-Boot von NTFS
-
-Rufus nutzt dafür UEFI:NTFS, ein eigenes Projekt desselben Autors. Zu klären, ob das unter D-001 fällt.
-Möglichkeiten: UEFI:NTFS als Binärdatei mitliefern, einen eigenen UEFI-Lader aus freien NTFS-Treibern
-bauen, oder Windows-Medien grundsätzlich als FAT32 mit aufgeteilter `install.wim` erstellen
-(dann wird kein NTFS-Lader gebraucht).
-
 ### O-7: Code-Signierung
 
 macOS braucht für eine reibungslose Installation eine Developer-ID-Signatur mit Notarisierung
@@ -91,3 +94,4 @@ SmartScreen-Warnungen. Klären, ob und wann das angeschafft wird.
 ### O-8: Projektname
 
 `urbformat` ist bisher der Ordnername. Klären, ob das der endgültige Name ist.
+Der Name darf nicht an Rufus angelehnt sein (siehe D-008).
