@@ -16,3 +16,7 @@ pub fn unmount(_device: &Device) -> Result<()> {
 pub fn open_for_write(_device: &Device) -> Result<File> {
     Err(Error::Unsupported("writing to drives"))
 }
+
+pub fn drop_caches(_file: &File) -> Result<()> {
+    Ok(())
+}

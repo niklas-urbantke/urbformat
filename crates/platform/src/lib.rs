@@ -54,3 +54,9 @@ pub fn open_for_write(device: &Device, include_fixed: bool) -> Result<File> {
     }
     imp::open_for_write(&current)
 }
+
+/// Drops cached data of the drive, so that verifying reads from the hardware
+/// instead of from memory. Call after syncing.
+pub fn drop_caches(file: &File) -> Result<()> {
+    imp::drop_caches(file)
+}

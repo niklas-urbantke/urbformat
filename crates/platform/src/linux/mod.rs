@@ -6,6 +6,7 @@ mod sysfs;
 
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -52,6 +53,15 @@ pub fn open_for_write(device: &Device) -> Result<File> {
             Some(libc::EBUSY) => Error::Busy(path),
             _ => Error::Io(error),
         })
+}
+
+pub fn drop_caches(file: &File) -> Result<()> {
+    // SAFETY: Der Dateideskriptor gehört zu einer offenen Datei.
+    let result = unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    if result != 0 {
+        return Err(Error::Io(std::io::Error::from_raw_os_error(result)));
+    }
+    Ok(())
 }
 
 /// Maps a device path like `/dev/mapper/root` to its kernel name (`dm-0`).
