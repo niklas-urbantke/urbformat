@@ -1,0 +1,9 @@
+#!/bin/sh
+# Prüft die gestagten Dateien und die Tests des Prüfskripts vor jedem Commit.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+python3 scripts/check_rules.py --staged || exit 1
+python3 -m unittest discover -q -s scripts/tests 2>/dev/null || {
+    echo "Tests von scripts/check_rules.py schlagen fehl:" >&2
+    python3 -m unittest discover -s scripts/tests
+    exit 1
+}

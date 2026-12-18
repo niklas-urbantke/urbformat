@@ -1,0 +1,3 @@
+#!/bin/sh
+# Prüft die Commit-Message (keine KI-Kennzeichnung, keine Gedankenstriche).
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check_rules.py" --commit-msg "$1"

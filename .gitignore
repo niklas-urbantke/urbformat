@@ -1,0 +1,20 @@
+# Build-Ausgaben
+/target/
+/dist/
+/build/
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+
+# Testabbilder und lokale Arbeitsdateien
+*.iso
+*.img
+/scratch/
+
+# Editor und Betriebssystem
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
