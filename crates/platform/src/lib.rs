@@ -1,2 +1,56 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Placeholder, filled in the next step.
+//! Operating system specific drive access.
+//!
+//! Every platform provides the same three operations: list drives, unmount a
+//! drive and open it for raw writing. Everything else lives in the core.
+
+mod device;
+mod error;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as imp;
+
+#[cfg(not(target_os = "linux"))]
+mod unsupported;
+#[cfg(not(target_os = "linux"))]
+use unsupported as imp;
+
+pub use device::{Bus, Device};
+pub use error::{Error, Result};
+
+use std::fs::File;
+
+/// Lists all physical drives, including system drives (marked as such).
+pub fn list_devices() -> Result<Vec<Device>> {
+    imp::list_devices()
+}
+
+/// Lists the drives that may be written to.
+pub fn list_candidates(include_fixed: bool) -> Result<Vec<Device>> {
+    Ok(list_devices()?.into_iter().filter(|d| d.is_candidate(include_fixed)).collect())
+}
+
+/// Unmounts all file systems on the drive.
+pub fn unmount(device: &Device) -> Result<()> {
+    imp::unmount(device)
+}
+
+/// Opens the drive for raw reading and writing.
+///
+/// The drive is looked up again first, so that a stick swapped since the
+/// user picked it is never overwritten.
+pub fn open_for_write(device: &Device, include_fixed: bool) -> Result<File> {
+    let current = list_devices()?
+        .into_iter()
+        .find(|d| d.path == device.path)
+        .ok_or_else(|| Error::DeviceGone(device.path.display().to_string()))?;
+    if !current.same_hardware(device) {
+        return Err(Error::DeviceChanged(device.path.display().to_string()));
+    }
+    if !current.is_candidate(include_fixed) {
+        return Err(Error::NotAllowed(device.path.display().to_string()));
+    }
+    imp::open_for_write(&current)
+}

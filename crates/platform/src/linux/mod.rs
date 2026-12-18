@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Linux drive access via sysfs, procfs and block device nodes.
+
+mod mounts;
+mod sysfs;
+
+use std::ffi::CString;
+use std::fs::{self, File, OpenOptions};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+use crate::{Device, Error, Result};
+
+pub fn list_devices() -> Result<Vec<Device>> {
+    let mounts = mounts::parse_mountinfo(&fs::read_to_string("/proc/self/mountinfo")?);
+    let swaps = mounts::parse_swaps(&fs::read_to_string("/proc/swaps").unwrap_or_default());
+    Ok(sysfs::scan(Path::new("/sys/block"), &mounts, &swaps, &resolve_kernel_name))
+}
+
+pub fn unmount(device: &Device) -> Result<()> {
+    // Tiefste Einhängepunkte zuerst, sonst blockieren verschachtelte Mounts.
+    let mut mountpoints = device.mountpoints.clone();
+    mountpoints.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+    for mountpoint in mountpoints {
+        let path = CString::new(mountpoint.as_os_str().as_bytes()).map_err(|_| Error::Unmount {
+            path: mountpoint.display().to_string(),
+            reason: "invalid path".into(),
+        })?;
+        // SAFETY: `path` ist ein gültiger, nullterminierter C-String.
+        if unsafe { libc::umount2(path.as_ptr(), 0) } != 0 {
+            return Err(Error::Unmount {
+                path: mountpoint.display().to_string(),
+                reason: std::io::Error::last_os_error().to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+pub fn open_for_write(device: &Device) -> Result<File> {
+    // O_EXCL auf einem Blockgerät schlägt fehl, solange es eingehängt oder
+    // anderweitig in Benutzung ist. Das ist die letzte Schutzschicht.
+    let path = device.path.display().to_string();
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_EXCL | libc::O_CLOEXEC)
+        .open(&device.path)
+        .map_err(|error| match error.raw_os_error() {
+            Some(libc::EACCES) | Some(libc::EPERM) => Error::PermissionDenied(path),
+            Some(libc::EBUSY) => Error::Busy(path),
+            _ => Error::Io(error),
+        })
+}
+
+/// Maps a device path like `/dev/mapper/root` to its kernel name (`dm-0`).
+fn resolve_kernel_name(source: &str) -> Option<String> {
+    if !source.starts_with("/dev/") {
+        return None;
+    }
+    let resolved = fs::canonicalize(source).ok()?;
+    Some(resolved.file_name()?.to_string_lossy().into_owned())
+}

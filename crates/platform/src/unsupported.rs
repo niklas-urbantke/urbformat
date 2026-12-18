@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Stand-in for Windows and macOS until their drive access is implemented.
+
+use std::fs::File;
+
+use crate::{Device, Error, Result};
+
+pub fn list_devices() -> Result<Vec<Device>> {
+    Err(Error::Unsupported("listing drives"))
+}
+
+pub fn unmount(_device: &Device) -> Result<()> {
+    Err(Error::Unsupported("unmounting drives"))
+}
+
+pub fn open_for_write(_device: &Device) -> Result<File> {
+    Err(Error::Unsupported("writing to drives"))
+}
