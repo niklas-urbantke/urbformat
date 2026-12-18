@@ -46,13 +46,15 @@ impl Device {
 
     /// Whether the drive may be offered as a write target.
     ///
-    /// System drives are never allowed. Fixed drives only on explicit request,
-    /// because an external hard disk is easily mistaken for a backup drive.
+    /// System drives are never allowed. Fixed drives, including external USB
+    /// hard disks and SSDs, only on explicit request: they usually hold
+    /// backups and are easily picked by mistake. USB sticks and SD cards
+    /// report themselves as removable.
     pub fn is_candidate(&self, include_fixed: bool) -> bool {
         if self.is_system || self.size == 0 {
             return false;
         }
-        self.removable || matches!(self.bus, Bus::Usb | Bus::Mmc) || include_fixed
+        self.removable || self.bus == Bus::Mmc || include_fixed
     }
 
     /// Same physical drive as `other`, judged by what the hardware reports.
@@ -97,9 +99,16 @@ mod tests {
     }
 
     #[test]
-    fn usb_drives_are_candidates_even_if_not_flagged_removable() {
-        let usb_disk = Device { removable: false, ..device() };
-        assert!(usb_disk.is_candidate(false));
+    fn external_usb_disks_need_explicit_opt_in() {
+        let usb_disk = Device { removable: false, size: 8_000_000_000_000, ..device() };
+        assert!(!usb_disk.is_candidate(false));
+        assert!(usb_disk.is_candidate(true));
+    }
+
+    #[test]
+    fn sd_cards_are_candidates() {
+        let card = Device { removable: false, bus: Bus::Mmc, ..device() };
+        assert!(card.is_candidate(false));
     }
 
     #[test]
