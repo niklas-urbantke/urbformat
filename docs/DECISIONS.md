@@ -73,6 +73,13 @@ Projektgerüst und CI, Laufwerkserkennung mit Schutzregeln, privilegierter Helfe
 Kommandozeile, dann ISO-Modus für Linux-ISOs mit MBR/GPT, Dateisystemen, Syslinux, GRUB und Persistenz.
 Windows-Installationsmedien folgen danach.
 
+### D-012: Oberfläche mit urbDesign, Aufbau nach Rufus (2026-12-19)
+
+Die Oberfläche nutzt das eigene Design-System urbDesign (Repo `urbdesign-basic`), unverändert unter
+`app/ui/vendor/urbdesign/` eingebunden. Der Aufbau folgt Rufus: Laufwerkseigenschaften,
+Formatierungsoptionen, Status, Start und Schließen. Abstände bewusst kompakt, weil es ein
+Werkzeugfenster ist. Oberflächentexte vorerst auf Deutsch, Übersetzungen folgen.
+
 ## Offen
 
 ### O-4: Windows To Go

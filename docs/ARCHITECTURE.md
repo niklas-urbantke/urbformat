@@ -1,6 +1,34 @@
 # Architektur
 
-Entwurf. Die konkrete Ordnerstruktur folgt, sobald der Tech-Stack feststeht (siehe `DECISIONS.md`).
+Tech-Stack: Rust und Tauri 2 (D-010). Die Tabelle „Module“ beschreibt das Zielbild, die Ordnerstruktur
+den heutigen Stand.
+
+## Ordnerstruktur
+
+```
+crates/core/        urbformat-core: plattformunabhängiger Kern
+  src/hash.rs         Prüfsummen in einem Durchlauf
+  src/image.rs        Image-Erkennung anhand der ersten Bytes
+  src/source.rs       Image als Datenstrom, Entpacken, Fortschritt
+  src/write.rs        DD-Schreiben und Verifizieren
+  src/progress.rs     Fortschritt und Abbruch
+crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
+  src/device.rs       Laufwerksmodell und Schutzregeln
+  src/linux/          sysfs, mountinfo, Aushängen, Öffnen
+  src/unsupported.rs  Platzhalter für Windows und macOS
+crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
+app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Kern
+app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/
+app/ui/vendor/      Unverändert übernommene Fremddateien (urbDesign)
+scripts/            Regelprüfung und ihre Tests
+```
+
+## Oberfläche
+
+- Design-System urbDesign (D-012): Tokens und Komponenten kommen aus `app/ui/vendor/urbdesign/`.
+  Eigene Styles benutzen nur semantische Tokens, die Regelprüfung erzwingt das.
+- Ebenenfolge `tokens, base, components, app`, festgelegt in `styles/layers.css`.
+- Je Bereich ein JavaScript-Modul: `devices.js`, `image.js`, `status.js`. `api.js` kapselt Tauri.
 
 ## Grundsätze
 

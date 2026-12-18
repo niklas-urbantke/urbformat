@@ -61,6 +61,9 @@ Jede neue Session muss allein aus dem Repo wissen, wo das Projekt steht. Deshalb
 
 ## Prüfungen
 
+Rust-Code: `cargo test --workspace` und `cargo clippy --workspace --all-targets` müssen ohne Fehler
+und Warnungen durchlaufen.
+
 Die maschinell prüfbaren Regeln prüft `scripts/check_rules.py`, automatisch über die Git-Hooks:
 
 ```bash

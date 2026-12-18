@@ -7,30 +7,54 @@ Linux, formatiert Laufwerke und prüft sie auf Fehler. Funktionsumfang und Teile
 [Rufus](https://github.com/pbatard/rufus) von Pete Batard. urbformat bringt diesen Funktionsumfang auf
 alle drei Plattformen.
 
+![Hauptfenster von urbformat](docs/screenshots/main-window.png)
+
 ## Status
 
-Das Projekt ist in der Planungsphase. Es gibt noch keinen lauffähigen Code.
+Frühe Entwicklung. Funktionsfähig sind bisher:
 
-- Geplanter Funktionsumfang: [docs/PLAN.md](docs/PLAN.md)
-- Architektur: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Entscheidungen und offene Fragen: [docs/DECISIONS.md](docs/DECISIONS.md)
-- Aktueller Stand: [docs/STATUS.md](docs/STATUS.md)
+- Laufwerkserkennung unter Linux mit Schutz von System- und Backup-Laufwerken
+- Erkennung von Images: ISO 9660, ISOHybrid, El Torito, MBR, GPT und komprimierte Images
+- Schreiben im DD-Modus über die Kommandozeile, auch aus gz, xz, bz2 und zstd, mit Verifizierung
+- Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
+- Grafische Oberfläche mit Laufwerksliste, Image-Erkennung und Prüfsummen
 
-## Screenshots
+Schreiben aus der Oberfläche, der ISO-Modus sowie Windows und macOS folgen. Den genauen Stand
+beschreibt [docs/STATUS.md](docs/STATUS.md), den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).
 
-Screenshots folgen, sobald es eine Oberfläche gibt.
+## Kommandozeile
 
-## Geplante Funktionen
+```bash
+urbformat list
+```
 
-- ISO-Modus und DD-Modus, auch für komprimierte Images
-- Partitionsschema MBR oder GPT für BIOS und UEFI
-- Dateisysteme FAT, FAT32, NTFS, exFAT, UDF, ext2, ext3 und ext4
-- Windows-Installationssticks mit Optionen für Windows 11 (ohne TPM-Prüfung, lokales Konto)
-- Linux-Live-Sticks mit Persistenz
-- FreeDOS-Bootsticks
-- Prüfsummen, Bad-Blocks-Test und Erkennung gefälschter Sticks
-- Laufwerke als Image sichern
-- Grafische Oberfläche und Kommandozeile
+```bash
+urbformat inspect ubuntu.iso
+```
+
+```bash
+urbformat hash ubuntu.iso -a sha256
+```
+
+```bash
+sudo urbformat write ubuntu.iso /dev/sdX --verify
+```
+
+`write` fragt vor dem Überschreiben nach und verweigert Systemlaufwerke. Feste Laufwerke und externe
+Festplatten sind nur mit `--include-fixed` erlaubt. Statt eines Laufwerks kann auch eine Datei als Ziel
+angegeben werden.
+
+## Bauen
+
+Benötigt Rust (stable) und Python 3. Unter Linux zusätzlich die Entwicklungspakete von WebKitGTK 4.1,
+GTK 3, librsvg und libsoup 3.
+
+```bash
+cargo build --release
+```
+
+Die Programme liegen danach unter `target/release/`: `urbformat` (Kommandozeile) und
+`urbformat-gui` (Oberfläche).
 
 ## Entwicklung
 
@@ -41,15 +65,22 @@ Nach dem Klonen die Git-Hooks aktivieren. Sie prüfen vor jedem Commit die Proje
 git config core.hooksPath .githooks
 ```
 
-Prüfungen manuell ausführen (benötigt Python 3):
+Tests und Prüfungen:
+
+```bash
+cargo test --workspace
+```
+
+```bash
+cargo clippy --workspace --all-targets
+```
 
 ```bash
 python3 scripts/check_rules.py --all
 ```
 
-```bash
-python3 -m unittest discover -s scripts/tests
-```
+Aufbau des Codes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Entscheidungen:
+[docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Lizenz
 
