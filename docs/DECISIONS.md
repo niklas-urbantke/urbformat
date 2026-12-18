@@ -55,24 +55,25 @@ Mit D-008 ist UEFI:NTFS (GPLv2 oder später, vom Autor von Rufus) lizenzrechtlic
 als Binärdatei mitgeliefert. Windows-Medien mit großer `install.wim` können damit auf NTFS bleiben.
 Das Aufteilen der WIM für FAT32 bleibt als Alternative erhalten.
 
+### D-010: Tech-Stack Rust und Tauri 2 (2026-12-19)
+
+Kern, Plattformschicht, Kommandozeile und später der privilegierte Helfer in Rust, als Cargo-Workspace.
+Die Oberfläche nutzt Tauri 2: HTML, CSS und JavaScript in der nativen Webview des jeweiligen Systems,
+Styles ausschließlich in eigenen CSS-Dateien.
+
+- Rust: sicher bei Byte- und Laufwerksarbeit, ein Code für alle drei Plattformen, gut testbar.
+- Tauri: kleine Programme, auf allen drei Plattformen unterstützt.
+- Verworfen: GTK4 (unter Windows und macOS schlecht integriert), Qt 6 (aufwendiger Build und Vertrieb).
+- Logik aus Rufus (C) wird nach Rust portiert. Einzelne plattformunabhängige C-Teile dürfen bei Bedarf
+  direkt eingebunden werden.
+
+### D-011: Erster Meilenstein umfasst die Phasen 0 bis 2 (2026-12-19)
+
+Projektgerüst und CI, Laufwerkserkennung mit Schutzregeln, privilegierter Helfer, DD-Modus, Prüfsummen,
+Kommandozeile, dann ISO-Modus für Linux-ISOs mit MBR/GPT, Dateisystemen, Syslinux, GRUB und Persistenz.
+Windows-Installationsmedien folgen danach.
+
 ## Offen
-
-### O-1: Tech-Stack
-
-Empfehlung: **Kern in Rust, Oberfläche mit Tauri 2** (HTML, CSS und TypeScript in der nativen Webview
-des jeweiligen Systems), privilegierter Helfer als eigenes Rust-Programm.
-
-- Rust: sicher bei Byte- und Laufwerksarbeit, ein Code für alle drei Plattformen, gute Testbarkeit.
-- Tauri: kleine Programme, auf allen drei Plattformen gut unterstützt, Styles natürlich in eigenen CSS-Dateien.
-- Alternative: Qt 6 (C++ oder Rust-Anbindung), wirkt nativer, ist aber schwerer zu bauen und zu verteilen.
-- GTK4 scheidet aus, weil es unter Windows und macOS schlecht integriert ist.
-- Rufus ist in C geschrieben und eng mit der Windows-API verwoben. Übernommen würde vor allem Logik
-  (Erkennung, Sonderfälle, Windows-Anpassungen), die sich gut nach Rust portieren lässt. Einzelne
-  plattformunabhängige C-Teile lassen sich bei Bedarf auch direkt einbinden.
-
-### O-3: Erster Meilenstein
-
-Welche Phasen aus `PLAN.md` zuerst umgesetzt werden. Vorschlag: Phasen 0 bis 2 (DD-Modus und Linux-ISOs).
 
 ### O-4: Windows To Go
 
