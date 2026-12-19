@@ -7,10 +7,11 @@
 
 pub mod aligned;
 pub mod bootcode;
+pub mod crc32c;
 pub mod error;
+pub mod filesystem;
 pub mod freedos;
 pub mod grub2;
-pub mod filesystem;
 pub mod hash;
 pub mod image;
 pub mod iso9660;
@@ -21,7 +22,7 @@ pub mod source;
 pub mod surface;
 pub mod syslinux;
 pub mod uefi_shell;
-pub mod vhd;
+pub mod virtual_disk;
 pub mod windows;
 pub mod write;
 pub mod zip;

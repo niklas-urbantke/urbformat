@@ -3,7 +3,9 @@
 //!
 //! The uncompressed size of a compressed image is usually not known in
 //! advance. Progress is therefore measured on the file itself: how many bytes
-//! of the (possibly compressed) file have been consumed so far.
+//! of the (possibly compressed) file have been consumed so far. Virtual
+//! disks (VHD, VHDX) are the exception: their size is known, but empty
+//! blocks are missing in the file, so progress counts the disk's bytes.
 
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
@@ -12,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::image::{self, Compression, ImageKind};
+use crate::virtual_disk::{self, VirtualDiskReader};
 use crate::progress::Progress;
 use crate::Result;
 
@@ -33,6 +36,12 @@ impl ImageSource {
         };
         let consumed = Arc::new(AtomicU64::new(0));
         let mut file = File::open(path)?;
+        if let ImageKind::VirtualDisk { size, .. } = info.kind {
+            let map = virtual_disk::probe(&mut file)?.expect("detected as virtual disk above");
+            let counting = CountingReader { inner: VirtualDiskReader::new(file, map), consumed: Arc::clone(&consumed) };
+            let reader = Box::new(BufReader::with_capacity(1024 * 1024, counting));
+            return Ok(Self { reader, consumed, file_size: size, compression: None, uncompressed: Some(size) });
+        }
         // ZIP: nur die eine Datei im Archiv, ab ihren Daten gelesen.
         let mut zip_entry = None;
         if compression == Some(Compression::Zip) {

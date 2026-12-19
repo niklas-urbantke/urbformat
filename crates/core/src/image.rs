@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Detects what kind of image a file contains by looking at its first bytes.
+//! Detects what kind of image a file contains by looking at its first bytes
+//! (and, for VHD, at the footer at its end).
 
 use std::fs::File;
 use std::io::Read;
@@ -8,6 +9,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::Result;
+use crate::virtual_disk::{self, VirtualDiskFormat, VirtualDiskReader};
 
 const SECTOR: usize = 512;
 const ISO_SECTOR: usize = 2048;
@@ -45,6 +47,8 @@ pub enum ImageKind {
     Iso(IsoInfo),
     Disk { partition_table: PartitionTable },
     Compressed(Compression),
+    /// VHD or VHDX; `size` is the size of the disk inside.
+    VirtualDisk { format: VirtualDiskFormat, size: u64, partition_table: Option<PartitionTable> },
     Unknown,
 }
 
@@ -59,7 +63,7 @@ impl ImageInfo {
     pub fn suits_dd_mode(&self) -> bool {
         match &self.kind {
             ImageKind::Iso(iso) => iso.hybrid.is_some(),
-            ImageKind::Disk { .. } | ImageKind::Compressed(_) => true,
+            ImageKind::Disk { .. } | ImageKind::Compressed(_) | ImageKind::VirtualDisk { .. } => true,
             ImageKind::Unknown => false,
         }
     }
@@ -69,6 +73,13 @@ impl ImageInfo {
 pub fn inspect(path: &Path) -> Result<ImageInfo> {
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
+    if let Some(map) = virtual_disk::probe(&mut file)? {
+        let (format, disk_size) = (map.format, map.size);
+        let mut header = Vec::with_capacity(HEADER_SIZE);
+        VirtualDiskReader::new(file, map).take(HEADER_SIZE as u64).read_to_end(&mut header)?;
+        let partition_table = detect_partition_table(&header);
+        return Ok(ImageInfo { size, kind: ImageKind::VirtualDisk { format, size: disk_size, partition_table } });
+    }
     let mut header = Vec::with_capacity(HEADER_SIZE);
     file.by_ref().take(HEADER_SIZE as u64).read_to_end(&mut header)?;
     Ok(ImageInfo { size, kind: detect(&header) })
