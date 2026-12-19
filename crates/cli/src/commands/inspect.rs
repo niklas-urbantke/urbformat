@@ -43,6 +43,10 @@ pub fn run(path: &Path) -> super::Result {
         }
         ImageKind::Disk { partition_table } => println!("Type:  disk image with {partition_table:?} partition table"),
         ImageKind::Compressed(compression) => println!("Type:  {compression:?} compressed image"),
+        ImageKind::VirtualDisk { format, size, partition_table } => {
+            let table = partition_table.map_or("no".to_string(), |table| format!("{table:?}"));
+            println!("Type:  {format:?} virtual disk of {} with {table} partition table", format::size(*size));
+        }
         ImageKind::Unknown => println!("Type:  unknown"),
     }
     Ok(())

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Saves a drive as a raw image file or, for names ending in .vhd, as a fixed VHD.
+//! Saves a drive as a raw image file, or by the name's ending as fixed VHD (.vhd) or dynamic VHDX (.vhdx).
 
 use std::path::Path;
 

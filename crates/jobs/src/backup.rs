@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Saves a drive as a raw image file (DD image) or as a fixed VHD.
+//! Saves a drive as a raw image file (DD image), as a fixed VHD or as a
+//! dynamic VHDX, which leaves out empty blocks.
 
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
 use std::path::PathBuf;
 
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_core::vhd;
+use urbformat_core::virtual_disk::{VhdxWriter, vhd};
 use urbformat_platform::Device;
 
 use crate::{JobError, JobProgress, Phase, Result};
@@ -29,13 +30,16 @@ pub enum BackupFormat {
     Raw,
     /// Fixed VHD: the raw bytes followed by a footer, Windows mounts it directly.
     Vhd,
+    /// Dynamic VHDX: blocks of zeros are left out, Windows mounts it directly.
+    Vhdx,
 }
 
 impl BackupFormat {
-    /// VHD for files ending in .vhd, raw otherwise.
+    /// VHD or VHDX by the file extension, raw otherwise.
     pub fn from_path(path: &std::path::Path) -> Self {
-        match path.extension().and_then(|e| e.to_str()) {
-            Some(extension) if extension.eq_ignore_ascii_case("vhd") => BackupFormat::Vhd,
+        match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+            Some("vhd") => BackupFormat::Vhd,
+            Some("vhdx") => BackupFormat::Vhdx,
             _ => BackupFormat::Raw,
         }
     }
@@ -48,6 +52,15 @@ pub fn run_backup(job: &BackupJob, cancel: &CancelToken, on_progress: &mut dyn F
     let total = job.length.map_or(job.device.size, |length| length.min(job.device.size));
     if job.format == BackupFormat::Vhd && (total > vhd::MAX_SIZE || total % 512 != 0) {
         return Err(JobError::Refused("VHD holds at most 2040 GB in whole sectors".into()));
+    }
+    if job.format == BackupFormat::Vhdx {
+        let ids = [0; 3].map(|_: u8| *uuid::Uuid::new_v4().as_bytes());
+        // Erst prüfen, dann die Datei anlegen: eine abgelehnte Größe soll keine leere Datei hinterlassen.
+        VhdxWriter::<File>::check_size(total)?;
+        let mut writer = VhdxWriter::new(File::create(&job.output)?, total, ids)?;
+        copy_exact(&mut input, &mut writer, total, cancel, on_progress)?;
+        writer.finish()?.sync_all()?;
+        return Ok(total);
     }
     let mut output = BufWriter::with_capacity(CHUNK, File::create(&job.output)?);
     copy_exact(&mut input, &mut output, total, cancel, on_progress)?;
@@ -102,6 +115,7 @@ mod tests {
     fn qemu_img_reads_the_vhd() {
         assert_eq!(BackupFormat::from_path(std::path::Path::new("stick.VHD")), BackupFormat::Vhd);
         assert_eq!(BackupFormat::from_path(std::path::Path::new("stick.img")), BackupFormat::Raw);
+        assert_eq!(BackupFormat::from_path(std::path::Path::new("stick.vhdx")), BackupFormat::Vhdx);
         let file = tempfile::Builder::new().suffix(".vhd").tempfile().unwrap();
         let size = 64u64 << 20;
         let mut contents = vec![0u8; size as usize];
