@@ -12,9 +12,11 @@ use std::path::PathBuf;
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, PartitionSlice, TreeWriter, fat_label};
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
-use urbformat_core::partition::{Layout, PartitionScheme, PartitionSpec, PartitionType};
+use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType};
+use urbformat_core::syslinux;
 use urbformat_core::progress::{CancelToken, Progress};
 
+use crate::bios::{self, BiosBoot};
 use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
 use crate::{JobError, JobProgress, Phase, Result};
@@ -45,9 +47,31 @@ pub struct IsoReport {
     pub label: String,
     /// Whether the ISO contains a UEFI boot loader.
     pub uefi_bootable: bool,
+    /// Why the stick does not boot via BIOS, `None` if it does.
+    pub bios_unsupported: Option<String>,
     pub skipped_symlinks: Vec<String>,
     /// Boot configuration files in which the label was adjusted.
     pub patched_files: Vec<String>,
+}
+
+/// How a stick written in ISO mode from this image will boot.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IsoBootSupport {
+    pub uefi: bool,
+    /// Why BIOS boot is not possible, `None` if it is.
+    pub bios_unsupported: Option<String>,
+}
+
+/// Looks into the ISO before writing, e.g. for the interface.
+pub fn iso_boot_support(image: &std::path::Path) -> Result<IsoBootSupport> {
+    let mut iso = IsoReader::open(BufReader::new(File::open(image)?))?;
+    let tree = iso.tree()?;
+    let bios_unsupported = match bios::plan(&mut iso, &tree)? {
+        BiosBoot::Syslinux { .. } => None,
+        BiosBoot::Unsupported(reason) => Some(reason),
+    };
+    Ok(IsoBootSupport { uefi: UEFI_LOADERS.iter().any(|path| tree.find(path).is_some()), bios_unsupported })
 }
 
 pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> Result<IsoReport> {
@@ -63,6 +87,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let iso_label = iso.volume_label().to_string();
     let label = fat_label(job.label.as_deref().unwrap_or(&iso_label));
     let patches = label_patches(&mut iso, &tree, &iso_label, &label)?;
+    let bios_boot = bios::plan(&mut iso, &tree)?;
 
     let opened = target::open(&job.target, job.include_fixed, false)?;
     let mut file = opened.file;
@@ -83,7 +108,13 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
     let spec = PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.clone() };
-    let layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
+    let mut layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
+    if bios_boot.is_supported() {
+        layout.mbr_code = MbrCode::BootLoader(match job.scheme {
+            PartitionScheme::Mbr => syslinux::MBR,
+            PartitionScheme::Gpt => syslinux::GPT_MBR,
+        });
+    }
     // Alle Zugriffe in ganzen Blöcken, das verlangen Windows und macOS bei rohen Laufwerken.
     let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);
     layout.write(&mut device)?;
@@ -98,6 +129,9 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         on_progress(JobProgress::new(Phase::Writing, Progress { done, total: Some(total) }));
         for entry in &tree.entries {
             cancel.check()?;
+            if bios_boot.is_supported() && bios::is_replaced(entry) {
+                continue;
+            }
             if entry.is_dir {
                 volume.create_dir(&entry.path)?;
                 continue;
@@ -118,6 +152,14 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 done += entry.size;
             }
         }
+        if let BiosBoot::Syslinux { config } = &bios_boot {
+            syslinux::install_on(&mut volume)?;
+            if let Some(config) = config {
+                volume.write_file(&["syslinux.cfg".to_string()], config.len() as u64, &mut |out| {
+                    Ok(out.write_all(config.as_bytes())?)
+                })?;
+            }
+        }
         volume.finish()?;
     }
     device.flush()?;
@@ -133,13 +175,18 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         let mut device = AlignedDevice::new(&mut file, capacity, DEFAULT_BLOCK);
         let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
         let mut volume = FatReader::open(slice)?;
-        verify_tree(&mut iso, &tree, &patches, &mut volume, cancel, on_progress)?;
+        let skip_replaced = bios_boot.is_supported();
+        verify_tree(&mut iso, &tree, &patches, skip_replaced, &mut volume, cancel, on_progress)?;
     }
 
     Ok(IsoReport {
         written: total,
         label,
         uefi_bootable: UEFI_LOADERS.iter().any(|path| tree.find(path).is_some()),
+        bios_unsupported: match bios_boot {
+            BiosBoot::Syslinux { .. } => None,
+            BiosBoot::Unsupported(reason) => Some(reason),
+        },
         skipped_symlinks: tree.skipped_symlinks.clone(),
         patched_files: patches.keys().cloned().collect(),
     })
@@ -187,13 +234,16 @@ fn verify_tree<R: Read + io::Seek, D: Read + Write + io::Seek>(
     iso: &mut IsoReader<R>,
     tree: &Tree,
     patches: &HashMap<String, Vec<u8>>,
+    skip_replaced: bool,
     volume: &mut FatReader<'_, D>,
     cancel: &CancelToken,
     on_progress: &mut dyn FnMut(JobProgress),
 ) -> Result<()> {
     let total = tree.total_file_size();
     let mut done = 0;
-    for entry in tree.entries.iter().filter(|e| !e.is_dir) {
+    // Von der SYSLINUX-Installation ersetzte Dateien stammen nicht aus dem ISO.
+    let checked = |e: &&Entry| !e.is_dir && (!skip_replaced || !bios::is_replaced(e));
+    for entry in tree.entries.iter().filter(checked) {
         volume.read_file(&entry.path, &mut |stored| {
             let mut comparer = Comparer { stored, offset: 0, buffer: Vec::new() };
             match patches.get(&entry.path_string()) {

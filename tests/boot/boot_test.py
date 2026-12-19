@@ -25,9 +25,10 @@ import tempfile
 import time
 from pathlib import Path
 
-# isolinux meldet sich erst auf der seriellen Konsole, wenn es seine Konfiguration
-# gelesen hat (Zeile SERIAL). Die Kennung belegt deshalb BIOS-Boot und Konfiguration.
-BIOS_MARKER = "ISOLINUX"
+# Titel des Syslinux-Menüs: erscheint auf der seriellen Konsole erst, wenn die
+# Konfiguration gelesen und menu.c32 samt Bibliotheken aus dem ISO geladen ist.
+# Das gilt für ISOLINUX (DD-Modus) wie für SYSLINUX (ISO-Modus von urbformat).
+BIOS_MARKER = "URBFORMAT_BIOS_OK"
 UEFI_MARKER = "URBFORMAT_UEFI_OK"
 VOLUME_LABEL = "URBTEST"
 
@@ -40,15 +41,20 @@ def find(*candidates):
 
 
 ISOLINUX_BIN = find("/usr/lib/syslinux/bios/isolinux.bin", "/usr/lib/ISOLINUX/isolinux.bin")
-LDLINUX_C32 = find("/usr/lib/syslinux/bios/ldlinux.c32", "/usr/lib/syslinux/modules/bios/ldlinux.c32")
+SYSLINUX_MODULES = find("/usr/lib/syslinux/bios", "/usr/lib/syslinux/modules/bios")
+MENU_MODULES = ["ldlinux.c32", "menu.c32", "libutil.c32", "libcom32.c32"]
 ISOHYBRID_MBR = find("/usr/lib/syslinux/bios/isohdpfx.bin", "/usr/lib/ISOLINUX/isohdpfx.bin")
 SYSTEMD_BOOT = find("/usr/lib/systemd/boot/efi/systemd-bootx64.efi")
 OVMF_CODE = find("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/OVMF/OVMF_CODE_4M.fd")
 OVMF_VARS = find("/usr/share/edk2/x64/OVMF_VARS.4m.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd")
 
-ISOLINUX_CONFIG = """SERIAL 0 115200
-PROMPT 1
+ISOLINUX_CONFIG = f"""SERIAL 0 115200
+UI menu.c32
+MENU TITLE {BIOS_MARKER}
 TIMEOUT 0
+LABEL test
+  MENU LABEL Test entry
+  KERNEL /nothing
 """
 
 LOADER_CONFIG = "timeout menu-force\nconsole-mode keep\n"
@@ -86,8 +92,9 @@ def make_iso(output):
     with tempfile.TemporaryDirectory() as temp:
         tree = Path(temp) / "tree"
         (tree / "isolinux").mkdir(parents=True)
-        for source in [ISOLINUX_BIN, LDLINUX_C32]:
-            shutil.copy(source, tree / "isolinux" / source.name)
+        shutil.copy(ISOLINUX_BIN, tree / "isolinux" / ISOLINUX_BIN.name)
+        for module in MENU_MODULES:
+            shutil.copy(SYSLINUX_MODULES / module, tree / "isolinux" / module)
         (tree / "isolinux/isolinux.cfg").write_text(ISOLINUX_CONFIG)
         add_uefi_files(tree)
         make_efi_image(tree, tree / "efiboot.img")

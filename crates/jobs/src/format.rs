@@ -7,7 +7,7 @@ use std::io::Write;
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::bootcode::NOT_BOOTABLE_DRIVE;
 use urbformat_core::filesystem::{Fat32Writer, PartitionSlice, fat_label};
-use urbformat_core::partition::{Layout, PartitionScheme, PartitionSpec, PartitionType};
+use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType};
 use urbformat_core::progress::CancelToken;
 
 use crate::syncing::SyncingFile;
@@ -44,7 +44,7 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
     let spec = PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.clone() };
     let mut layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
-    layout.boot_message = NOT_BOOTABLE_DRIVE;
+    layout.mbr_code = MbrCode::Message(NOT_BOOTABLE_DRIVE);
     let placement = layout.partitions[0].1;
     {
         let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);

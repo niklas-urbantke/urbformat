@@ -76,8 +76,13 @@ pub fn run(args: &Args) -> super::Result {
             let report = urbformat_jobs::run_iso(&job, &CancelToken::new(), &mut on_progress)?;
             display.finish();
             println!("Copied {} to {name} (ISO mode, label {}).", format::size(report.written), report.label);
-            if !report.uefi_bootable {
-                eprintln!("warning: the ISO contains no UEFI boot loader, the drive will most likely not boot");
+            match (report.uefi_bootable, &report.bios_unsupported) {
+                (true, None) => println!("The drive boots via BIOS and UEFI."),
+                (true, Some(reason)) => println!("The drive boots via UEFI only: {reason}."),
+                (false, None) => println!("The drive boots via BIOS only, the ISO contains no UEFI boot loader."),
+                (false, Some(reason)) => {
+                    eprintln!("warning: the drive will most likely not boot: no UEFI boot loader, and {reason}")
+                }
             }
             if !report.patched_files.is_empty() {
                 eprintln!("adjusted the label in: {}", report.patched_files.join(", "));
