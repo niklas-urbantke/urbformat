@@ -17,6 +17,15 @@ pub enum Error {
 
     #[error("unknown hash algorithm: {0}")]
     UnknownHashAlgorithm(String),
+
+    #[error("the image cannot be read: {0}")]
+    InvalidImage(String),
+
+    #[error("{0}")]
+    Unsupported(String),
+
+    #[error("file system error: {0}")]
+    FileSystem(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

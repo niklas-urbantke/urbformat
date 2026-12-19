@@ -5,9 +5,13 @@
 //! handled as plain `Read`/`Write`/`Seek` objects, so every function can be
 //! tested against ordinary files.
 
+pub mod bootcode;
 pub mod error;
+pub mod filesystem;
 pub mod hash;
 pub mod image;
+pub mod iso9660;
+pub mod partition;
 pub mod progress;
 pub mod source;
 pub mod write;

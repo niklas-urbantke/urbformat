@@ -18,6 +18,9 @@ xz2.workspace = true
 bzip2.workspace = true
 zstd.workspace = true
 serde.workspace = true
+crc32fast.workspace = true
+uuid.workspace = true
+fatfs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
