@@ -52,3 +52,9 @@ impl<'a, D: Read + Write + Seek> FatReader<'a, D> {
 fn fs_error(error: io::Error) -> Error {
     Error::FileSystem(error.to_string())
 }
+
+impl<D: Read + Write + Seek> super::TreeReader for FatReader<'_, D> {
+    fn read_file(&mut self, path: &[String], compare: &mut dyn FnMut(&mut dyn Read) -> Result<()>) -> Result<()> {
+        FatReader::read_file(self, path, compare)
+    }
+}

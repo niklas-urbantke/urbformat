@@ -52,6 +52,12 @@ impl Entry {
     pub fn path_string(&self) -> String {
         self.path.join("/")
     }
+
+    /// Entry without contents, for tests of code that only looks at the tree.
+    #[cfg(test)]
+    pub(crate) fn for_test(path: &str, is_dir: bool, size: u64) -> Self {
+        Entry { path: path.split('/').map(String::from).collect(), is_dir, size, extents: Vec::new(), embedded: None }
+    }
 }
 
 /// Everything below the root, directories before their contents.

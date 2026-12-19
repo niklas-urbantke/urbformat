@@ -57,7 +57,7 @@ impl PartitionType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartitionSpec {
     pub kind: PartitionType,
-    /// `None` takes the remaining space. Only the last partition may do that.
+    /// `None` takes the space the other partitions leave. Only one partition may do that.
     pub size: Option<u64>,
     pub name: String,
 }
@@ -102,13 +102,19 @@ impl Layout {
             return Err(Error::Unsupported("MBR cannot address drives larger than 2 TiB, use GPT".into()));
         }
 
+        if specs.iter().filter(|spec| spec.size.is_none()).count() > 1 {
+            return Err(Error::Unsupported("only one partition can fill the drive".into()));
+        }
+        let aligned = |size: u64| size.div_ceil(ALIGNMENT) * ALIGNMENT;
+        let fixed: u64 = specs.iter().filter_map(|spec| spec.size).map(aligned).sum();
         let mut offset = ALIGNMENT;
         let mut partitions = Vec::new();
-        for (index, spec) in specs.iter().enumerate() {
+        for spec in specs {
+            // Eine Partition ohne feste Größe bekommt, was die anderen übrig lassen,
+            // auch wenn danach noch eine kleine Partition folgt (z. B. UEFI:NTFS am Ende).
             let size = match spec.size {
-                Some(size) => size.div_ceil(ALIGNMENT) * ALIGNMENT,
-                None if index == specs.len() - 1 => end.saturating_sub(offset),
-                None => return Err(Error::Unsupported("only the last partition can fill the drive".into())),
+                Some(size) => aligned(size),
+                None => end.saturating_sub(ALIGNMENT + fixed),
             };
             if size == 0 || offset + size > end {
                 return Err(Error::TargetTooSmall { needed: offset + size.max(ALIGNMENT), available: disk_size });
@@ -326,7 +332,9 @@ mod tests {
     #[test]
     fn several_partitions_follow_each_other() {
         let specs = [fat32(None), PartitionSpec { kind: PartitionType::EfiSystem, size: Some(MIB), name: "UEFI".into() }];
-        assert!(Layout::plan(PartitionScheme::Gpt, 64 * MIB, 512, &specs).is_err());
+        // Mit GPT endet die letzte Partition vor der Sicherungskopie der Tabelle.
+        let layout = Layout::plan(PartitionScheme::Gpt, 64 * MIB, 512, &specs).unwrap();
+        assert_eq!(layout.partitions[1].1, Placement { offset: 62 * MIB, size: MIB });
         let specs = [PartitionSpec { kind: PartitionType::EfiSystem, size: Some(MIB), name: "UEFI".into() }, fat32(None)];
         let layout = Layout::plan(PartitionScheme::Mbr, 64 * MIB, 512, &specs).unwrap();
         assert_eq!(layout.partitions[0].1, Placement { offset: MIB, size: MIB });
@@ -346,5 +354,21 @@ mod tests {
         assert_eq!(chs(0), [0, 1, 0]);
         assert_eq!(chs(2048), [32, 33, 0]);
         assert_eq!(chs(u64::from(u32::MAX)), [0xfe, 0xff, 0xff]);
+    }
+
+    #[test]
+    fn filling_partition_leaves_room_for_a_trailing_one() {
+        let specs = [
+            PartitionSpec { kind: PartitionType::Ntfs, size: None, name: "WIN".into() },
+            PartitionSpec { kind: PartitionType::EfiSystem, size: Some(1 << 20), name: "UEFI_NTFS".into() },
+        ];
+        let layout = Layout::plan(PartitionScheme::Mbr, 64 << 20, 512, &specs).unwrap();
+        let (_, first) = layout.partitions[0];
+        let (_, second) = layout.partitions[1];
+        assert_eq!(first.offset, ALIGNMENT);
+        assert_eq!(second.offset, first.offset + first.size);
+        assert_eq!(second.offset + second.size, 64 << 20);
+        let two_filling = [specs[0].clone(), specs[0].clone()];
+        assert!(Layout::plan(PartitionScheme::Mbr, 64 << 20, 512, &two_filling).is_err());
     }
 }

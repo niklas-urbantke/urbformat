@@ -82,3 +82,9 @@ impl<'a, D: Read + Seek> NtfsReader<'a, D> {
 fn fs_error(error: NtfsError) -> Error {
     Error::FileSystem(error.to_string())
 }
+
+impl<D: Read + Seek> super::TreeReader for NtfsReader<'_, D> {
+    fn read_file(&mut self, path: &[String], compare: &mut dyn FnMut(&mut dyn Read) -> Result<()>) -> Result<()> {
+        NtfsReader::read_file(self, path, compare)
+    }
+}

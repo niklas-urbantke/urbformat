@@ -15,6 +15,7 @@ pub use ntfs_reader::NtfsReader;
 pub use fat32::{ATTR_HIDDEN, ATTR_READ_ONLY, ATTR_SYSTEM, Fat32Writer, MAX_FILE_SIZE as FAT32_MAX_FILE_SIZE, fat_label};
 pub use slice::PartitionSlice;
 
+
 use std::io::Write;
 
 use crate::Result;
@@ -26,6 +27,12 @@ pub trait TreeWriter {
 
     /// Creates a file of exactly `size` bytes and lets `fill` write its contents.
     fn write_file(&mut self, path: &[String], size: u64, fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()>;
+}
+
+/// Source of a verification: reads files back from a written volume.
+pub trait TreeReader {
+    /// Lets `compare` read the stored contents of a file.
+    fn read_file(&mut self, path: &[String], compare: &mut dyn FnMut(&mut dyn std::io::Read) -> Result<()>) -> Result<()>;
 }
 
 /// File name as stored on FAT, shared by writer and reader.
