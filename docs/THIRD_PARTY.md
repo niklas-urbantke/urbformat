@@ -9,6 +9,7 @@ Geänderte Dateien bekommen zusätzlich einen kurzen Hinweis auf die Änderung m
 | Datei im Projekt | Herkunft | Version/Commit | Lizenz | Geändert |
 |---|---|---|---|---|
 | `app/ui/vendor/urbdesign/tokens.css`, `components.css`, `icons.svg`, `theme.js` | [urbdesign-basic](https://github.com/niklas-urbantke/urbdesign-basic), eigenes Design-System | `2c9b6d9` (2026-09-14) | eigenes Projekt, keine Lizenzdatei | nein |
+| `crates/core/src/secureboot.rs` (Hash-Berechnung) | Ablauf wie `efi_image_parse` in Rufus `src/hash.c` (aus u-boot `efi_image_loader.c`), nach der Authenticode-Spezifikation neu geschrieben | Rufus `067e3d382a` | GPL-2.0-or-later (Vorlage) | neu geschrieben, kein übernommener Text |
 | `crates/core/src/syslinux.rs` | SYSLINUX, `libinstaller/syslxmod.c` und `libinstaller/setadv.c`, nach Rust übertragen | 6.04-pre1 | GPL-2.0-or-later | ja, 2026-12-19: nur FAT32, ohne RAID-, Stupid- und Unterverzeichnis-Modus |
 
 ## Mitgelieferte Binärdateien
@@ -16,5 +17,11 @@ Geänderte Dateien bekommen zusätzlich einen kurzen Hinweis auf die Änderung m
 | Datei im Projekt | Herkunft | Version | Lizenz |
 |---|---|---|---|
 | `crates/core/assets/syslinux/ldlinux.sys`, `ldlinux.bss`, `ldlinux.c32`, `mbr.bin`, `gptmbr.bin` | SYSLINUX von H. Peter Anvin, vorgebaute Dateien aus `syslinux-6.04-pre1.tar.xz` von [kernel.org](https://mirrors.edge.kernel.org/pub/linux/utils/boot/syslinux/Testing/6.04/) (SHA-256 des Archivs `3f6d50a5...fd631d`, stimmt mit `sha256sums.asc` überein) | 6.04-pre1 | GPL-2.0-or-later, Lizenztext in `crates/core/assets/syslinux/COPYING` |
+| `crates/core/assets/freedos/KERNEL.SYS`, `COMMAND.COM`, `DISPLAY.EXE`, `KEYB.EXE`, `KEYBOARD.SYS`, `MODE.COM`, `EGA.CPX` | FreeDOS 1.4 (`FD14-FullUSB.zip`), übernommen aus [Rufus](https://github.com/pbatard/rufus/tree/067e3d382a/res/freedos), Commit `067e3d382a`. KERNEL.SYS ist dort KERNL386.SYS mit eingeschaltetem FORCELBA (Byte 0x0D = 1) | 1.4 | GPL-2.0, Lizenztext in `crates/core/assets/freedos/COPYING` |
+| `crates/core/assets/freedos/boot_0x000.bin`, `boot_0x052.bin`, `boot_0x3f0.bin` | FAT32-Bootcode für FreeDOS aus ms-sys in [Rufus](https://github.com/pbatard/rufus/tree/067e3d382a/src/ms-sys/inc) (`br_fat32_0x0.h`, `br_fat32fd_0x52.h`, `br_fat32fd_0x3f0.h`), Copyright Henrik Carlqvist und andere, Änderung für FreeDOS von substring gmbh. Die C-Felder wurden unverändert in Binärdateien umgewandelt | Rufus `067e3d382a` | GPL-2.0-or-later |
+| `crates/core/assets/secureboot/dbx_x64.efiauth2`, `dbx_ia32.efiauth2`, `dbx_aarch64.efiauth2`, `dbx_arm.efiauth2` | UEFI-Sperrliste (DBX) von Microsoft, [secureboot_objects](https://github.com/microsoft/secureboot_objects/tree/92b433ecf7/PostSignedObjects/SignedByKEK2023), Commit `92b433ecf7` (2026-09-01). Dieselben Dateien liefert Rufus aus | `92b433ecf7` | BSD-2-Clause-Patent, Lizenztext in `crates/core/assets/secureboot/LICENSE-dbx.txt` |
+| `crates/core/assets/secureboot/SbatLevel_Variable.txt` | SBAT-Sperrstände aus [shim](https://github.com/rhboot/shim/blob/e794a71433/SbatLevel_Variable.txt), Commit `e794a71433` (2026-10-27) | `e794a71433` | Datendatei aus shim (BSD-Lizenz des Projekts) |
 
-Den Quellcode zu den SYSLINUX-Dateien gibt es im selben Archiv auf kernel.org.
+Den Quellcode zu den SYSLINUX-Dateien gibt es im selben Archiv auf kernel.org. Den Quellcode der
+FreeDOS-Programme enthalten die Pakete von FreeDOS 1.4 unter
+https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.4/.
