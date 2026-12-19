@@ -12,6 +12,7 @@ pub mod error;
 pub mod filesystem;
 pub mod freedos;
 pub mod grub2;
+pub mod grub4dos;
 pub mod hash;
 pub mod image;
 pub mod iso9660;
