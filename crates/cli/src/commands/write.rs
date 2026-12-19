@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use urbformat_core::image::{self, ImageKind};
 use urbformat_core::partition::PartitionScheme;
-use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_core::progress::Progress;
 use urbformat_core::windows::unattend::WindowsOptions;
 use urbformat_jobs::{DdJob, FileSystem, IsoJob, Phase};
 
@@ -64,7 +64,7 @@ pub fn run(args: &Args) -> super::Result {
                 include_fixed: args.include_fixed,
                 force: args.force,
             };
-            let written = urbformat_jobs::run_dd(&job, &CancelToken::new(), &mut on_progress)?;
+            let written = urbformat_jobs::run_dd(&job, &crate::interrupt::cancel_token(), &mut on_progress)?;
             display.finish();
             println!("Wrote {} to {name} (DD mode).", format::size(written));
         }
@@ -81,7 +81,7 @@ pub fn run(args: &Args) -> super::Result {
                 windows: args.windows.clone(),
                 persistence: args.persistence,
             };
-            let report = urbformat_jobs::run_iso(&job, &CancelToken::new(), &mut on_progress)?;
+            let report = urbformat_jobs::run_iso(&job, &crate::interrupt::cancel_token(), &mut on_progress)?;
             display.finish();
             let file_system = report.file_system.map_or_else(String::new, |fs| format!("{fs}, "));
             println!("Copied {} to {name} (ISO mode, {file_system}label {}).", format::size(report.written), report.label);

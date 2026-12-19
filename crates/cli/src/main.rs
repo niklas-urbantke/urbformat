@@ -3,6 +3,7 @@
 
 mod commands;
 mod format;
+mod interrupt;
 mod progress_bar;
 
 use std::path::PathBuf;
@@ -287,6 +288,10 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(_) if interrupt::was_interrupted() => {
+            eprintln!("Cancelled. A drive or file that was being written is incomplete.");
+            ExitCode::from(interrupt::EXIT_INTERRUPTED)
+        }
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::FAILURE

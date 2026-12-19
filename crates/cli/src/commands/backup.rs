@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_core::progress::Progress;
 use urbformat_jobs::{BackupFormat, BackupJob};
 
 use crate::format;
@@ -17,7 +17,7 @@ pub fn run(drive: &Path, output: &Path, length: Option<u64>) -> super::Result {
     let format = BackupFormat::from_path(output);
     let job = BackupJob { device: device.clone(), output: output.to_path_buf(), length, format };
     let mut bar = ProgressBar::new("Reading");
-    let saved = urbformat_jobs::run_backup(&job, &CancelToken::new(), &mut |p| bar.update(Progress { done: p.done, total: p.total }))?;
+    let saved = urbformat_jobs::run_backup(&job, &crate::interrupt::cancel_token(), &mut |p| bar.update(Progress { done: p.done, total: p.total }))?;
     bar.finish();
     println!("Saved {} of {} to {}.", format::size(saved), device.display_name(), output.display());
     Ok(())

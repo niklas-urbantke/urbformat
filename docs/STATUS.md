@@ -68,7 +68,6 @@ Oberfläche, dazu die Tests der Regelprüfung.
   getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft, die Jobs über die
   Kommandozeile am Stick.
 - Oberflächentexte fest auf Deutsch, Kommandozeile auf Englisch. Übersetzungen fehlen.
-- Abbruch per Strg+C in der Kommandozeile bricht hart ab.
 - Platzhalter-Icon, kein echtes Logo. Unter Linux fehlen dem rahmenlosen Fenster Schatten und
   Ziehkanten.
 - ZIP-Archive als Image werden nicht unterstützt.

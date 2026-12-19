@@ -15,3 +15,4 @@ urbformat-core.workspace = true
 urbformat-platform.workspace = true
 urbformat-jobs.workspace = true
 clap.workspace = true
+ctrlc.workspace = true

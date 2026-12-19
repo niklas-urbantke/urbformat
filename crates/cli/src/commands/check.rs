@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_core::progress::Progress;
 use urbformat_core::surface::SurfaceReport;
 use urbformat_jobs::CheckJob;
 
@@ -23,7 +23,7 @@ pub fn run(args: &Args) -> super::Result {
     let name = super::target::name(&target);
     let job = CheckJob { target, passes: args.passes, length: args.length, include_fixed: args.include_fixed };
     let mut display = PhaseDisplay::default();
-    let report = urbformat_jobs::run_check(&job, &CancelToken::new(), &mut |p| {
+    let report = urbformat_jobs::run_check(&job, &crate::interrupt::cancel_token(), &mut |p| {
         display.update(p.phase, Progress { done: p.done, total: p.total })
     })?;
     display.finish();

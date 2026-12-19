@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use urbformat_core::partition::PartitionScheme;
-use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_core::progress::Progress;
 use urbformat_jobs::{FileSystem, FormatBoot, FormatJob};
 
 use super::write::PhaseDisplay;
@@ -41,7 +41,7 @@ pub fn run(args: &Args) -> super::Result {
         },
     };
     let mut display = PhaseDisplay::default();
-    let label = urbformat_jobs::run_format(&job, &CancelToken::new(), &mut |p| {
+    let label = urbformat_jobs::run_format(&job, &crate::interrupt::cancel_token(), &mut |p| {
         display.update(p.phase, Progress { done: p.done, total: p.total })
     })?;
     display.finish();

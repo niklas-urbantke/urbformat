@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use urbformat_core::hash::{self, HashAlgorithm};
-use urbformat_core::progress::CancelToken;
 
 use crate::progress_bar::ProgressBar;
 
@@ -14,7 +13,7 @@ pub fn run(path: &Path, names: &[String]) -> super::Result {
         names.iter().map(|name| name.parse()).collect::<Result<_, _>>()?
     };
     let mut bar = ProgressBar::new("Hashing");
-    let results = hash::hash_file(path, &algorithms, &CancelToken::new(), &mut |p| bar.update(p))?;
+    let results = hash::hash_file(path, &algorithms, &crate::interrupt::cancel_token(), &mut |p| bar.update(p))?;
     bar.finish();
     for result in results {
         println!("{:<8} {}", result.algorithm.name(), result.hex);
