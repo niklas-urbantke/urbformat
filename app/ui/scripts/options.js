@@ -86,6 +86,12 @@ function applyMode() {
   if (isoMode && image.boot?.biosUnsupported) {
     modeHint.textContent += ` Kein BIOS-Start: ${biosReason(image.boot.biosUnsupported)}.`;
   }
+  const revoked = image?.boot?.revokedLoaders ?? [];
+  if (revoked.length > 0) {
+    // Gilt für DD- und ISO-Modus, die Bootloader sind dieselben.
+    const names = revoked.map((loader) => loader.path).join(", ");
+    modeHint.textContent += ` Achtung: ${names} ist für Secure Boot gesperrt, der Stick startet nur mit ausgeschaltetem Secure Boot.`;
+  }
   document.dispatchEvent(new Event("selection-change"));
 }
 
