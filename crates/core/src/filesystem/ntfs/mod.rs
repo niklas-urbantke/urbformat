@@ -13,7 +13,7 @@
 mod index;
 mod record;
 mod security;
-mod upcase;
+pub(super) mod upcase;
 
 use std::collections::HashMap;
 use std::io::{Seek, SeekFrom, Write};

@@ -3,12 +3,17 @@
 //! system mounting anything. That works the same on every platform and can be
 //! tested against plain image files.
 
+mod exfat;
+mod exfat_reader;
 mod fat32;
 mod fat_reader;
+mod limited;
 mod ntfs;
 mod ntfs_reader;
 mod slice;
 
+pub use exfat::{ExfatWriter, exfat_label};
+pub use exfat_reader::ExfatReader;
 pub use fat_reader::FatReader;
 pub use ntfs::NtfsWriter;
 pub use ntfs_reader::NtfsReader;

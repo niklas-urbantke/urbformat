@@ -15,8 +15,10 @@ use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 
 use dirent::{ATTR_ARCHIVE, ATTR_DIRECTORY, ATTR_VOLUME_ID, DosTime, short_entry};
 pub use dirent::{ATTR_HIDDEN, ATTR_READ_ONLY, ATTR_SYSTEM};
+pub(super) use dirent::DosTime as SharedDosTime;
 use geometry::{FAT_COUNT, Geometry, ROOT_CLUSTER};
 
+use super::limited::LimitedWriter;
 use super::{PartitionSlice, TreeWriter, fat32_file_name as fat_file_name};
 use crate::{Error, Result};
 
@@ -262,34 +264,10 @@ impl<D: Write + Seek> Fat32Writer<'_, D> {
             return Ok(0);
         }
         self.disk.seek(SeekFrom::Start(self.geometry.cluster_offset(first)))?;
-        let mut limited = LimitedWriter { inner: BufWriter::with_capacity(WRITE_BUFFER, &mut self.disk), remaining: size };
+        let mut limited = LimitedWriter::new(BufWriter::with_capacity(WRITE_BUFFER, &mut self.disk), size);
         fill(&mut limited)?;
-        limited.inner.flush()?;
-        if limited.remaining != 0 {
-            return Err(Error::FileSystem(format!("{} is shorter than announced", path.join("/"))));
-        }
+        limited.finish(path)?;
         Ok(self.geometry.cluster_offset(first))
-    }
-}
-
-/// Refuses to write more than announced, so no file overwrites its neighbour.
-struct LimitedWriter<W> {
-    inner: W,
-    remaining: u64,
-}
-
-impl<W: Write> Write for LimitedWriter<W> {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        if data.len() as u64 > self.remaining {
-            return Err(io::Error::other("file is longer than announced"));
-        }
-        let written = self.inner.write(data)?;
-        self.remaining -= written as u64;
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
     }
 }
 
