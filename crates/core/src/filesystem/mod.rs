@@ -5,9 +5,13 @@
 
 mod fat32;
 mod fat_reader;
+mod ntfs;
+mod ntfs_reader;
 mod slice;
 
 pub use fat_reader::FatReader;
+pub use ntfs::NtfsWriter;
+pub use ntfs_reader::NtfsReader;
 pub use fat32::{ATTR_HIDDEN, ATTR_READ_ONLY, ATTR_SYSTEM, Fat32Writer, MAX_FILE_SIZE as FAT32_MAX_FILE_SIZE, fat_label};
 pub use slice::PartitionSlice;
 

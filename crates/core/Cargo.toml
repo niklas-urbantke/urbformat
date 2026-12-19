@@ -21,6 +21,7 @@ serde.workspace = true
 crc32fast.workspace = true
 uuid.workspace = true
 fatfs.workspace = true
+ntfs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

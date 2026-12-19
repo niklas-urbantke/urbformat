@@ -31,6 +31,7 @@ tempfile = "3"
 crc32fast = "1"
 uuid = { version = "1", features = ["v4"] }
 fatfs = "0.3"
+ntfs = "0.4"
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
