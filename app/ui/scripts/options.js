@@ -17,6 +17,9 @@ const HINTS = {
   none: "Bitte zuerst ein Image auswählen.",
   dd: "Im DD-Modus wird das Image unverändert geschrieben, Formatierungsoptionen entfallen.",
   iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
+  windows:
+    "Windows-Installationsmedium: Die Dateien kommen auf NTFS, install.wim muss nicht geteilt werden. Per UEFI startet der Stick über UEFI:NTFS, das mit Secure Boot funktioniert.",
+  ntfs: "Auf NTFS startet der Stick per UEFI über UEFI:NTFS.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
   freedos:
@@ -46,8 +49,45 @@ function isoTarget(image) {
   return image.boot && !image.boot.biosUnsupported ? "bios-uefi" : "uefi";
 }
 
+/** Bezeichnungen: FAT erlaubt 11 Großbuchstaben, NTFS 32 beliebige Zeichen. */
+const LABEL_LIMITS = { fat32: 11, ntfs: 32 };
+
+function applyLabelLimit() {
+  const fat = filesystemSelect.value !== "ntfs";
+  labelInput.maxLength = LABEL_LIMITS[fat ? "fat32" : "ntfs"];
+  labelInput.value = labelInput.value.slice(0, labelInput.maxLength);
+  if (fat) {
+    labelInput.value = labelInput.value.toUpperCase();
+  }
+}
+
+/** Wie Rufus: die Bezeichnung des Images als Vorschlag übernehmen. */
+function suggestLabel(image) {
+  labelInput.value = image?.info.kind.Iso ? image.info.kind.Iso.volume_label.trim() : "";
+  applyLabelLimit();
+}
+
+/** Dateisystem im ISO-Modus: wie vom Kern empfohlen, FAT32 nur, wenn alle Dateien passen. */
+function applyFileSystem(image, isoMode) {
+  const ntfs = filesystemSelect.querySelector('option[value="ntfs"]');
+  const fat32 = filesystemSelect.querySelector('option[value="fat32"]');
+  ntfs.disabled = !isoMode;
+  fat32.disabled = Boolean(isoMode && image?.boot?.requiresNtfs);
+  if (!isoMode) {
+    filesystemSelect.value = "fat32";
+  } else if (image?.boot) {
+    filesystemSelect.value = image.boot.fileSystem;
+  }
+}
+
 /** Die Gründe kommen aus dem Kern auf Englisch, die häufigen gibt es übersetzt. */
 function biosReason(reason) {
+  if (reason.startsWith("SYSLINUX needs FAT32")) {
+    return "SYSLINUX braucht FAT32, auf NTFS startet der Stick nur per UEFI";
+  }
+  if (reason.startsWith("the Windows ISO has no BOOTMGR")) {
+    return "Dem Windows-ISO fehlt BOOTMGR";
+  }
   if (reason.startsWith("the ISO does not boot via ISOLINUX")) {
     return "Das ISO startet nicht über ISOLINUX";
   }
@@ -68,7 +108,10 @@ function applyMode() {
     }
     partitionSelect.disabled = freedos;
     labelInput.disabled = false;
-    filesystemSelect.disabled = false;
+    applyFileSystem(null, false);
+    applyLabelLimit();
+    // Formatieren kann bisher nur FAT32.
+    filesystemSelect.disabled = true;
     targetSelect.value = freedos ? "bios" : "none";
     modeHint.textContent = freedos ? HINTS.freedos : HINTS.format;
     document.dispatchEvent(new Event("selection-change"));
@@ -83,6 +126,9 @@ function applyMode() {
   filesystemSelect.disabled = !isoMode;
   targetSelect.value = isoMode ? isoTarget(image) : "image";
   modeHint.textContent = !image ? HINTS.none : HINTS[mode ?? "unsupported"];
+  if (isoMode && filesystemSelect.value === "ntfs") {
+    modeHint.textContent = image.boot?.windows ? HINTS.windows : `${HINTS.iso} ${HINTS.ntfs}`;
+  }
   if (isoMode && image.boot?.biosUnsupported) {
     modeHint.textContent += ` Kein BIOS-Start: ${biosReason(image.boot.biosUnsupported)}.`;
   }
@@ -105,7 +151,34 @@ function onImageChange() {
   if (modes.length > 0) {
     modeSelect.value = modes[0];
   }
+  applyFileSystem(image, modes.includes("iso") && modeSelect.value === "iso");
+  suggestLabel(image);
   applyMode();
+}
+
+/** Ein anderes Dateisystem ändert den BIOS-Start und die erlaubte Bezeichnung. */
+function onFileSystemChange() {
+  const image = currentImage();
+  if (image?.boot) {
+    // Der BIOS-Start hängt vom Dateisystem ab: SYSLINUX braucht FAT32, BOOTMGR NTFS.
+    image.boot.biosUnsupported = biosSupport(image, filesystemSelect.value);
+  }
+  suggestLabel(image);
+  applyMode();
+}
+
+/** BIOS-Start für ein vom Vorschlag abweichendes Dateisystem, wie ihn der Kern plant. */
+function biosSupport(image, fileSystem) {
+  const boot = image.boot;
+  boot.biosByFileSystem ??= { [boot.fileSystem]: boot.biosUnsupported };
+  if (fileSystem in boot.biosByFileSystem) {
+    return boot.biosByFileSystem[fileSystem];
+  }
+  if (fileSystem === "ntfs") {
+    return boot.windows ? null : "SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI";
+  }
+  // FAT32 statt NTFS bei einem Windows-ISO: BOOTMGR lädt nur der NTFS-Bootcode.
+  return "the ISO does not boot via ISOLINUX";
 }
 
 function onBootChange() {
@@ -141,6 +214,7 @@ export function currentOptions() {
     mode: modeSelect.value,
     scheme: partitionSelect.value,
     label: labelInput.value.trim() || null,
+    fileSystem: modeSelect.value === "iso" ? filesystemSelect.value : null,
     badBlockPasses: badBlockPasses(),
   };
 }
@@ -151,10 +225,9 @@ export function initOptions() {
   badBlocksCheck.addEventListener("change", () => {
     badBlocksPasses.disabled = !badBlocksCheck.checked;
   });
-  labelInput.addEventListener("input", () => {
-    // FAT kennt nur Großbuchstaben in der Bezeichnung.
-    labelInput.value = labelInput.value.toUpperCase();
-  });
+  // FAT kennt nur Großbuchstaben in der Bezeichnung.
+  labelInput.addEventListener("input", applyLabelLimit);
+  filesystemSelect.addEventListener("change", onFileSystemChange);
   document.addEventListener("image-change", onImageChange);
   applyMode();
 }

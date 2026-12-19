@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
-use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, IsoJob, JobProgress, Target};
+use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, IsoFileSystem, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -43,6 +43,9 @@ pub struct WriteRequest {
     mode: Mode,
     scheme: PartitionScheme,
     label: Option<String>,
+    /// File system in ISO mode, chosen from the ISO if missing.
+    #[serde(default)]
+    file_system: Option<IsoFileSystem>,
     /// Bad block check before writing: number of passes, 0 for none.
     #[serde(default)]
     bad_block_passes: u32,
@@ -141,6 +144,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
             image,
             target,
             scheme: request.scheme,
+            file_system: request.file_system,
             label: request.label,
             verify: request.verify,
             include_fixed: request.include_fixed,

@@ -8,7 +8,6 @@ import { setBusy, setStatus } from "./status.js";
 const bootSelect = document.getElementById("boot-select");
 const imageOption = bootSelect.querySelector('option[value="image"]');
 const summary = document.getElementById("image-summary");
-const labelInput = document.getElementById("label-input");
 const hashButton = document.getElementById("hash-button");
 const hashPanel = document.getElementById("hash-panel");
 const hashResults = document.getElementById("hash-results");
@@ -59,9 +58,6 @@ async function loadImage(path) {
     summary.textContent = summarizeImage(info);
     summary.title = describeImage(info).map(([term, value]) => `${term}: ${value}`).join("\n");
     summary.hidden = false;
-    // Wie Rufus: die Bezeichnung des Images als Vorschlag übernehmen.
-    // Vorschlag im Rahmen dessen, was FAT erlaubt: höchstens 11 Großbuchstaben.
-    labelInput.value = info.kind.Iso ? info.kind.Iso.volume_label.toUpperCase().slice(0, 11).trim() : "";
     hashButton.disabled = false;
     setStatus("Bereit");
   } catch (error) {
