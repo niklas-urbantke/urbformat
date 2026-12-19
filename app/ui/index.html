@@ -55,7 +55,7 @@
             <select id="boot-select" class="select grow">
               <option value="image">Disk- oder ISO-Image (bitte auswählen)</option>
               <option value="none">Nicht bootfähig</option>
-              <option value="freedos" disabled>FreeDOS</option>
+              <option value="freedos">FreeDOS</option>
             </select>
             <button id="hash-button" class="btn btn--secondary btn--icon btn--sm" type="button" disabled
                     title="Prüfsummen berechnen" aria-label="Prüfsummen berechnen">
@@ -72,6 +72,7 @@
             <option value="iso">ISO-Modus: Dateien kopieren, Stick bleibt beschreibbar</option>
             <option value="dd">DD-Modus: Image 1:1 schreiben</option>
             <option value="format" hidden>Nur formatieren</option>
+            <option value="freedos" hidden>FreeDOS installieren</option>
           </select>
         </div>
 
@@ -88,6 +89,7 @@
             <select id="target-select" class="select" disabled>
               <option value="image">Wie im Image vorgesehen</option>
               <option value="bios-uefi">BIOS oder UEFI</option>
+              <option value="bios" hidden>BIOS (oder UEFI mit CSM)</option>
               <option value="uefi">UEFI (ohne CSM)</option>
               <option value="none" hidden>Keins, nicht bootfähig</option>
             </select>

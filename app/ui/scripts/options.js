@@ -19,11 +19,13 @@ const HINTS = {
   iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
+  freedos:
+    "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
 };
 
-/** Nur formatieren statt ein Image zu schreiben (Startart „Nicht bootfähig“). */
+/** Formatieren statt ein Image zu schreiben: Startart „Nicht bootfähig“ oder FreeDOS. */
 function formatOnly() {
-  return bootSelect.value === "none";
+  return bootSelect.value === "none" || bootSelect.value === "freedos";
 }
 
 /** Welche Modi zum Image passen, der erste ist die Vorgabe. */
@@ -57,13 +59,18 @@ function biosReason(reason) {
 
 function applyMode() {
   if (formatOnly()) {
+    const freedos = bootSelect.value === "freedos";
     modeSelect.disabled = true;
-    modeSelect.value = "format";
-    partitionSelect.disabled = false;
+    modeSelect.value = freedos ? "freedos" : "format";
+    // DOS kennt keine GPT.
+    if (freedos) {
+      partitionSelect.value = "mbr";
+    }
+    partitionSelect.disabled = freedos;
     labelInput.disabled = false;
     filesystemSelect.disabled = false;
-    targetSelect.value = "none";
-    modeHint.textContent = HINTS.format;
+    targetSelect.value = freedos ? "bios" : "none";
+    modeHint.textContent = freedos ? HINTS.freedos : HINTS.format;
     document.dispatchEvent(new Event("selection-change"));
     return;
   }
@@ -97,7 +104,7 @@ function onImageChange() {
 
 function onBootChange() {
   if (formatOnly()) {
-    labelInput.value = labelInput.value || "USB";
+    labelInput.value = bootSelect.value === "freedos" ? "FREEDOS" : labelInput.value || "USB";
     applyMode();
   } else {
     onImageChange();
@@ -113,10 +120,11 @@ function badBlockPasses() {
 export function currentOptions() {
   if (formatOnly()) {
     return {
-      mode: "format",
+      mode: bootSelect.value === "freedos" ? "freedos" : "format",
       scheme: partitionSelect.value,
       label: labelInput.value.trim() || null,
       badBlockPasses: badBlockPasses(),
+      language: navigator.language,
     };
   }
   const image = currentImage();

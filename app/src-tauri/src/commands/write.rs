@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
-use urbformat_jobs::{CheckJob, DdJob, FormatJob, IsoJob, JobProgress, Target};
+use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -28,6 +28,8 @@ enum Mode {
     Dd,
     Iso,
     Format,
+    /// Format and install FreeDOS.
+    Freedos,
 }
 
 #[derive(Debug, Deserialize)]
@@ -44,6 +46,9 @@ pub struct WriteRequest {
     /// Bad block check before writing: number of passes, 0 for none.
     #[serde(default)]
     bad_block_passes: u32,
+    /// Language of the interface, picks the FreeDOS keyboard layout.
+    #[serde(default)]
+    language: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -101,19 +106,29 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
         include_fixed: request.include_fixed,
     });
     let image = match (request.mode, request.image_path) {
-        (Mode::Format, _) => PathBuf::new(),
+        (Mode::Format | Mode::Freedos, _) => PathBuf::new(),
         (_, Some(path)) => path,
         (_, None) => return Err("Es ist kein Image ausgewählt.".into()),
     };
     let cancel = CancelToken::new();
     *running = Some(cancel.clone());
     let job = match request.mode {
-        Mode::Format => Job::Format(FormatJob {
+        Mode::Format | Mode::Freedos => Job::Format(FormatJob {
             target,
             scheme: request.scheme,
             label: request.label.unwrap_or_else(|| "USB".into()),
             include_fixed: request.include_fixed,
             file_size: None,
+            boot: match request.mode {
+                Mode::Freedos => FormatBoot::FreeDos {
+                    keyboard: request
+                        .language
+                        .as_deref()
+                        .and_then(urbformat_core::freedos::keyboard_layout)
+                        .map(str::to_string),
+                },
+                _ => FormatBoot::None,
+            },
         }),
         Mode::Dd => Job::Dd(DdJob {
             image,
