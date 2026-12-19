@@ -54,7 +54,10 @@ app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter 
 app/ui/vendor/      Unverändert übernommene Fremddateien (urbDesign)
 tests/boot/         Test-ISO bauen und Images in QEMU starten (BIOS, UEFI, FreeDOS)
 tests/ui/           Oberfläche im Browser mit nachgebildetem Tauri-Backend (serve.py, mock.js)
-scripts/            Regelprüfung und ihre Tests, Test der Übersetzungen
+scripts/            Regelprüfung, Versionen für Releases (release.py) und ihre Tests, Test der
+                    Übersetzungen
+docs/releases/      Release-Notizen je Version
+.github/workflows/  CI (ci.yml), Laufwerkstests (drive-tests.yml), Releases (release.yml)
 ```
 
 ## Oberfläche

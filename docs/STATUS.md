@@ -4,6 +4,9 @@ Stand: 2026-12-19
 
 ## Wo das Projekt steht
 
+Erstes Release: `2026.12.19` (CalVer, D-028), gebaut vom Workflow `release.yml` für Linux, Windows
+und macOS.
+
 Phase 1 ist abgeschlossen, Phase 2 (ISO-Modus) läuft, aus Phase 3 sind NTFS, UEFI:NTFS und
 Windows-Installationssticks da, aus Phase 4 Blockprüfung, Sichern, FreeDOS und Secure-Boot-Prüfung
 (siehe `PLAN.md`).

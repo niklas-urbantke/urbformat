@@ -212,6 +212,17 @@ urbformat wie Rufus nicht an, ohne startet Grub4DOS in seine Kommandozeile. Im I
 ISOs mit `/grldr` (ohne passendes ISOLINUX oder GRUB) denselben Lader und nutzen ihr eigenes
 `grldr`. Die Dateien sind mitgeliefert (Version 0.4.6a wie Rufus), nicht zur Laufzeit geladen.
 
+### D-028: Releases nach CalVer (2026-12-19)
+
+Versionen folgen dem Datum des Releases: `JAHR.MONAT.TAG` ohne führende Nullen (etwa `2026.12.19`
+oder `2027.1.5`), der Tag dazu heißt `v2026.12.19`. Ohne führende Nullen bleibt die Version gültiges
+SemVer, das Cargo und Tauri verlangen. Mehr als ein Release am Tag sieht das Schema nicht vor.
+`scripts/release.py version` setzt die Version, der Workflow `release.yml` baut beim Push des Tags
+die Dateien für alle drei Plattformen und prüft vorher, dass Tag, Versionen und Release-Notizen
+(`docs/releases/<Version>.md`) zusammenpassen. Unter Windows gibt es einen NSIS-Installer und eine
+portable EXE, kein MSI: WiX erlaubt höchstens 255 als erste Versionsstelle. Die macOS-App ist nur
+ad hoc signiert (siehe O-7).
+
 ## Offen
 
 ### O-4: Windows To Go

@@ -98,6 +98,14 @@ Datei als Ziel angegeben werden. `write` wählt den Modus selbst: ISOHybrid-Imag
 im DD-Modus, andere ISOs im ISO-Modus. Im ISO-Modus kommen Windows-ISOs und ISOs mit Dateien über
 4 GB auf NTFS, alle anderen auf FAT32; `--fs` legt das Dateisystem fest.
 
+## Herunterladen
+
+Fertige Programme für Linux (AppImage, deb), Windows (Installer, portable EXE) und macOS (Apple
+Silicon und Intel) sowie die Kommandozeile stehen unter
+[Releases](https://github.com/niklas-urbantke/urbformat/releases). Die Versionen folgen dem Datum
+des Releases, etwa `2026.12.19`. Die Programme sind nicht signiert: Windows zeigt beim ersten Start
+eine SmartScreen-Warnung, macOS öffnet die App erst nach Rechtsklick und „Öffnen“.
+
 ## Bauen
 
 Benötigt Rust (stable) und Python 3. Unter Linux zusätzlich die Entwicklungspakete von WebKitGTK 4.1,
@@ -135,6 +143,14 @@ python3 scripts/check_rules.py --all
 
 Aufbau des Codes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Entscheidungen:
 [docs/DECISIONS.md](docs/DECISIONS.md).
+
+Ein Release entsteht aus einem Tag nach CalVer: Version setzen, Notizen unter
+`docs/releases/<Version>.md` schreiben, committen, dann den Tag pushen. Den Rest erledigt der
+Workflow `release.yml`.
+
+```bash
+python3 scripts/release.py version
+```
 
 ## Lizenz
 
