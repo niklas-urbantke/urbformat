@@ -44,6 +44,23 @@ enum Command {
         #[arg(long, value_parser = parse_size)]
         length: Option<u64>,
     },
+    /// Check a drive for bad blocks and fake capacity (destroys all data)
+    Check {
+        /// Drive, e.g. /dev/sdb
+        drive: PathBuf,
+        /// Number of passes, each with a different test pattern
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=4))]
+        passes: u32,
+        /// Test only the first bytes, e.g. 4G (the capacity check always covers the whole drive)
+        #[arg(long, value_parser = parse_size)]
+        length: Option<u64>,
+        /// Do not ask for confirmation
+        #[arg(long)]
+        yes: bool,
+        /// Allow fixed drives and external hard disks
+        #[arg(long)]
+        include_fixed: bool,
+    },
     /// Format a drive without making it bootable (one FAT32 partition)
     Format {
         /// Drive (e.g. /dev/sdb) or image file
@@ -137,6 +154,9 @@ fn main() -> ExitCode {
         Command::Inspect { image } => commands::inspect::run(&image),
         Command::Hash { file, algorithm } => commands::hash::run(&file, &algorithm),
         Command::Backup { drive, output, length } => commands::backup::run(&drive, &output, length),
+        Command::Check { drive, passes, length, yes, include_fixed } => {
+            commands::check::run(&commands::check::Args { drive, passes, length, yes, include_fixed })
+        }
         Command::Format { target, label, scheme, yes, include_fixed, size } => {
             commands::format::run(&commands::format::Args { target, label, scheme: scheme.into(), yes, include_fixed, size })
         }

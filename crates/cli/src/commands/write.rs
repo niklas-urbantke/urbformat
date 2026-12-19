@@ -107,6 +107,9 @@ impl PhaseDisplay {
                 Phase::Syncing => "Syncing",
                 Phase::Verifying => "Verifying",
                 Phase::Reading => "Reading",
+                Phase::Probing => "Checking capacity",
+                Phase::CheckWriting => "Writing test pattern",
+                Phase::CheckReading => "Reading test pattern",
             };
             self.current = Some((phase, ProgressBar::new(label)));
         }

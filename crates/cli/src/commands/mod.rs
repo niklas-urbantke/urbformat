@@ -2,6 +2,7 @@
 //! One module per subcommand.
 
 pub mod backup;
+pub mod check;
 pub mod format;
 pub mod hash;
 pub mod inspect;

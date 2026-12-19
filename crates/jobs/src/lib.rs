@@ -7,6 +7,7 @@
 //! the graphical interface behave exactly the same.
 
 mod backup;
+mod check;
 mod dd;
 mod error;
 mod format;
@@ -15,6 +16,7 @@ mod syncing;
 mod target;
 
 pub use backup::{BackupJob, run_backup};
+pub use check::{CheckJob, MAX_PASSES, run_check};
 pub use dd::{DdJob, run_dd};
 pub use error::{JobError, Result};
 pub use format::{FormatJob, run_format};
@@ -34,6 +36,10 @@ pub enum Phase {
     Syncing,
     Verifying,
     Reading,
+    /// Quick test for fake capacity before the bad block check.
+    Probing,
+    CheckWriting,
+    CheckReading,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
