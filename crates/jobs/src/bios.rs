@@ -59,6 +59,9 @@ pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree, file_system: Fi
             None => BiosBoot::Unsupported("SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI".into()),
         });
     }
+    if file_system == FileSystem::Exfat {
+        return Ok(BiosBoot::Unsupported("there is no BIOS boot code for exFAT, the stick only starts via UEFI".into()));
+    }
     syslinux_plan(iso, tree)
 }
 

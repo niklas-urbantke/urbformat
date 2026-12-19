@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Formats a drive with one partition: empty and not bootable, the most
-//! common use of a USB stick (FAT32 or NTFS), or FAT32 with FreeDOS for BIOS
-//! updates and firmware tools.
+//! common use of a USB stick (FAT32, NTFS or exFAT), or FAT32 with FreeDOS
+//! for BIOS updates and firmware tools.
 
 use std::io::Write;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::bootcode::NOT_BOOTABLE_DRIVE;
 use urbformat_core::{freedos, syslinux};
-use urbformat_core::filesystem::{Fat32Writer, NtfsWriter, PartitionSlice};
+use urbformat_core::filesystem::{ExfatWriter, Fat32Writer, NtfsWriter, PartitionSlice};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec};
 use urbformat_core::progress::CancelToken;
 
@@ -85,6 +85,9 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
             }
             FileSystem::Ntfs => {
                 NtfsWriter::new(&mut slice, placement.size, sector_size as u32, &label, hidden_sectors)?.finish()?;
+            }
+            FileSystem::Exfat => {
+                ExfatWriter::new(slice, placement.size, sector_size as u32, &label, placement.offset / sector_size)?.finish()?;
             }
         }
         device.flush()?;

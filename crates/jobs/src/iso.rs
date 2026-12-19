@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{
-    FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
+    ExfatReader, ExfatWriter, FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
 };
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
@@ -139,12 +139,13 @@ fn has_uefi_loader(tree: &Tree) -> bool {
     UEFI_LOADERS.iter().any(|path| tree.find(path).is_some())
 }
 
-/// Partitions of the stick: the data partition, on NTFS plus UEFI:NTFS behind it.
+/// Partitions of the stick: the data partition, on NTFS and exFAT plus
+/// UEFI:NTFS behind it (it starts both).
 fn partition_specs(file_system: FileSystem, label: &str) -> Vec<PartitionSpec> {
     match file_system {
         FileSystem::Fat32 => vec![PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.to_string() }],
-        FileSystem::Ntfs => vec![
-            PartitionSpec { kind: PartitionType::Ntfs, size: None, name: label.to_string() },
+        FileSystem::Ntfs | FileSystem::Exfat => vec![
+            PartitionSpec { kind: file_system.partition_type(), size: None, name: label.to_string() },
             PartitionSpec {
                 kind: PartitionType::EfiSystem,
                 size: Some(windows::UEFI_NTFS_IMAGE.len() as u64),
@@ -238,8 +239,11 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     };
     let total = tree.total_file_size();
     let mut needed = total * (100 + OVERHEAD_PERCENT) / 100 + 2 * 1024 * 1024;
+    if file_system != FileSystem::Fat32 {
+        needed += windows::UEFI_NTFS_IMAGE.len() as u64;
+    }
     if file_system == FileSystem::Ntfs {
-        needed += NTFS_OVERHEAD + tree.entries.len() as u64 * 1024 + windows::UEFI_NTFS_IMAGE.len() as u64;
+        needed += NTFS_OVERHEAD + tree.entries.len() as u64 * 1024;
     }
     if needed > capacity {
         return Err(urbformat_core::Error::TargetTooSmall { needed, available: capacity }.into());
@@ -290,9 +294,17 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 }
                 volume.finish()?;
             }
-            let uefi_ntfs = layout.partitions[1].1;
-            device.seek(io::SeekFrom::Start(uefi_ntfs.offset))?;
-            device.write_all(windows::UEFI_NTFS_IMAGE)?;
+            write_uefi_ntfs(&mut device, layout.partitions[1].1)?;
+        }
+        FileSystem::Exfat => {
+            {
+                let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
+                let mut volume = ExfatWriter::new(slice, placement.size, sector_size as u32, &label, placement.offset / sector_size)?;
+                copy_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
+                write_extra(&mut volume, &answer_path, extra_answer_file.as_deref())?;
+                volume.finish()?;
+            }
+            write_uefi_ntfs(&mut device, layout.partitions[1].1)?;
         }
     }
     device.flush()?;
@@ -320,6 +332,14 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 }
                 verify_uefi_ntfs(&mut device, layout.partitions[1].1)?;
             }
+            FileSystem::Exfat => {
+                {
+                    let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
+                    let mut volume = ExfatReader::open(slice)?;
+                    verify_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
+                }
+                verify_uefi_ntfs(&mut device, layout.partitions[1].1)?;
+            }
         }
     }
 
@@ -340,6 +360,13 @@ fn write_extra(volume: &mut dyn TreeWriter, path: &[String], contents: Option<&s
     if let Some(contents) = contents {
         volume.write_file(path, contents.len() as u64, &mut |out| Ok(out.write_all(contents.as_bytes())?))?;
     }
+    Ok(())
+}
+
+/// Writes the UEFI:NTFS image into its partition behind the data partition.
+fn write_uefi_ntfs<W: Write + Seek>(device: &mut W, placement: Placement) -> Result<()> {
+    device.seek(io::SeekFrom::Start(placement.offset))?;
+    device.write_all(windows::UEFI_NTFS_IMAGE)?;
     Ok(())
 }
 

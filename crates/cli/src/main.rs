@@ -65,7 +65,7 @@ enum Command {
     Format {
         /// Drive (e.g. /dev/sdb) or image file
         target: PathBuf,
-        /// Volume label, at most 11 characters on FAT32 and 32 on NTFS
+        /// Volume label, at most 11 characters on FAT32 and exFAT, 32 on NTFS
         #[arg(long, default_value = "USB")]
         label: String,
         #[arg(long, value_enum, default_value_t = Scheme::Mbr)]
@@ -176,6 +176,7 @@ enum FileSystem {
     Auto,
     Fat32,
     Ntfs,
+    Exfat,
 }
 
 /// File systems for `format`: no automatic choice, there is nothing to look at.
@@ -183,6 +184,7 @@ enum FileSystem {
 enum FormatFileSystem {
     Fat32,
     Ntfs,
+    Exfat,
 }
 
 impl From<FormatFileSystem> for urbformat_jobs::FileSystem {
@@ -190,6 +192,7 @@ impl From<FormatFileSystem> for urbformat_jobs::FileSystem {
         match file_system {
             FormatFileSystem::Fat32 => urbformat_jobs::FileSystem::Fat32,
             FormatFileSystem::Ntfs => urbformat_jobs::FileSystem::Ntfs,
+            FormatFileSystem::Exfat => urbformat_jobs::FileSystem::Exfat,
         }
     }
 }
@@ -249,6 +252,7 @@ fn main() -> ExitCode {
                 FileSystem::Auto => None,
                 FileSystem::Fat32 => Some(urbformat_jobs::FileSystem::Fat32),
                 FileSystem::Ntfs => Some(urbformat_jobs::FileSystem::Ntfs),
+                FileSystem::Exfat => Some(urbformat_jobs::FileSystem::Exfat),
             };
             let mode = match mode {
                 Mode::Auto => None,
