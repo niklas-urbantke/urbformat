@@ -18,8 +18,9 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
 - **Windows-Installationssticks** (D-019): Windows-ISOs (UDF) kommen auf ein eigenes NTFS (D-018),
   install.wim bleibt ganz. BIOS-Start über den NTFS-Bootcode und BOOTMGR, UEFI-Start über
   UEFI:NTFS auf einer kleinen Partition dahinter. Mit einem Windows-11-ISO (9 GB) als Image-Datei
-  geschrieben, geprüft und in QEMU per BIOS und UEFI bis Windows Setup gestartet. Am echten Stick
-  noch nicht geschrieben.
+  geschrieben und geprüft. In QEMU per BIOS und UEFI bis Windows Setup gestartet, per UEFI mit
+  Antwortdatei unbeaufsichtigt bis zum Desktop installiert. Auf exFAT startet derselbe Stick per
+  UEFI ebenfalls, Setup liest install.wim. Am echten Stick noch nicht geschrieben.
 - **Windows-Anpassungen** (D-020) als `autounattend.xml`: Hardwareprüfung überspringen, ohne
   Microsoft-Konto, lokales Konto, Sprache und Region, keine Datenerfassung, kein BitLocker.
   Dialog in der Oberfläche nach dem Klick auf Start, Schalter `--win-…` in der Kommandozeile.
@@ -27,7 +28,7 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
 - **Secure-Boot-Prüfung**: alle .efi-Dateien eines ISOs gegen DBX und SBAT, Windows-Bootmanager
   zusätzlich nach ihrer Sicherheitsversion (SVN), Warnung in `urbformat inspect` und in der
   Oberfläche (D-017)
-- **Formatieren** ohne Bootfähigkeit (eine Partition mit FAT32 oder NTFS)
+- **Formatieren** ohne Bootfähigkeit (eine Partition mit FAT32, NTFS oder exFAT)
 - **Blockprüfung**: Kapazitätsprobe gegen gefälschte Sticks, danach 1 bis 4 Durchgänge mit Testmuster
 - **Sichern** eines Laufwerks als Roh-Image (`urbformat backup`)
 - **Prüfsummen** MD5, SHA-1, SHA-256, SHA-512
@@ -49,7 +50,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 
 - BIOS-Start im ISO-Modus nur für ISOs mit ISOLINUX 6. ISOs mit älterem ISOLINUX oder nur GRUB
   (etwa Ubuntu) starten im ISO-Modus nur per UEFI, im DD-Modus aber auch per BIOS.
-- exFAT, UDF und ext fehlen.
+- UDF und ext fehlen. exFAT startet im ISO-Modus nur per UEFI (kein BIOS-Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
 - Persistenz, Sichern als VHD/VHDX, Grub4DOS und UEFI-Shell fehlen.
@@ -70,5 +71,5 @@ Oberfläche, dazu die Tests der Regelprüfung.
 1. Windows-Stick am echten USB-Stick schreiben und an einem PC starten (braucht die Bestätigung
    im Passwortdialog)
 2. BIOS-Start für ISOs mit GRUB 2: GRUB-Bootcode und core.img mitliefern
-3. exFAT schreiben (Formatieren und ISO-Modus)
-4. Persistenz für Linux-Live-Sticks
+3. Persistenz für Linux-Live-Sticks
+4. ext2/3/4 für Persistenz und zum Formatieren

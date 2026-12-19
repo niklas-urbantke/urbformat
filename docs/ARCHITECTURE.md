@@ -14,8 +14,9 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen, UDF für Windows-ISOs
   src/partition.rs    MBR und GPT planen und schreiben
   src/bootcode.rs     Kleiner BIOS-Bootcode, der einen Hinweis ausgibt
-  src/filesystem/     Eigene Schreiber für FAT32 und NTFS (ntfs/), Lesen zum Prüfen (fatfs,
-                      ntfs-Crate) hinter TreeReader, Partitionsausschnitt
+  src/filesystem/     Eigene Schreiber für FAT32, NTFS (ntfs/) und exFAT (exfat/), Lesen zum
+                      Prüfen (fatfs, ntfs-Crate, eigener exFAT-Leser) hinter TreeReader,
+                      Partitionsausschnitt
   src/aligned.rs      Blockweise ausgerichteter Zugriff (rohe Laufwerke unter Windows und macOS)
   src/surface.rs      Blockprüfung und Kapazitätsprobe
   src/syslinux.rs     SYSLINUX auf FAT32 installieren (aus syslxmod.c und setadv.c übertragen)

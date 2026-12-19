@@ -144,6 +144,16 @@ Die Auswahl landet als `autounattend.xml` im Wurzelverzeichnis des Sticks, eine 
 ersetzt. Das lokale Konto entsteht ohne Passwort, Windows verlangt beim ersten Anmelden ein neues.
 In der Oberfläche fragt ein Dialog nach dem Klick auf Start, wie bei Rufus.
 
+### D-021: Eigener exFAT-Schreiber (2026-12-19)
+
+exFAT wird wie FAT32 und NTFS selbst geschrieben, nach der exFAT-Spezifikation, die Microsoft 2019
+veröffentlicht hat. Dateien liegen am Stück, die FAT führt trotzdem alle Ketten, damit jede
+Implementierung sie lesen kann. Clustergrößen wie bei Windows (4 KiB bis 256 MiB, 32 KiB bis 32 GiB,
+darüber 128 KiB). Die Großschreibungstabelle stammt aus der NTFS-Tabelle von mkntfs und wird wie in
+der Spezifikation beschrieben komprimiert. Geprüft wird beim Schreiben mit einem eigenen Leser, der
+alle Prüfsummen kontrolliert, in den Tests zusätzlich mit fsck.exfat. Im ISO-Modus startet exFAT
+wie NTFS über UEFI:NTFS, einen BIOS-Bootcode gibt es nicht. Automatisch gewählt wird exFAT nie.
+
 ## Offen
 
 ### O-4: Windows To Go
