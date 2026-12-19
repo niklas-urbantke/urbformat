@@ -4,6 +4,7 @@
 
 pub const UEFI_ONLY_DRIVE: &str = "This drive only boots in UEFI mode. Please switch off CSM/legacy boot.";
 pub const NOT_BOOTABLE_PARTITION: &str = "This partition is not bootable.";
+pub const NOT_BOOTABLE_DRIVE: &str = "This drive is not bootable. Please remove it and restart.";
 
 /// Prints `message` via the BIOS and halts. `origin` is the offset of the
 /// code inside the sector, which the BIOS loads to 0x7c00.

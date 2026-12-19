@@ -75,6 +75,8 @@ pub struct Layout {
     pub disk_size: u64,
     pub sector_size: u64,
     pub partitions: Vec<(PartitionSpec, Placement)>,
+    /// Shown by the MBR code when a PC tries to boot the drive via BIOS.
+    pub boot_message: &'static str,
 }
 
 impl Layout {
@@ -105,7 +107,7 @@ impl Layout {
             partitions.push((spec.clone(), Placement { offset, size }));
             offset += size;
         }
-        Ok(Self { scheme, disk_size, sector_size, partitions })
+        Ok(Self { scheme, disk_size, sector_size, partitions, boot_message: crate::bootcode::UEFI_ONLY_DRIVE })
     }
 
     /// Clears old partition tables and file system signatures at both ends,
@@ -128,7 +130,7 @@ impl Layout {
     }
 
     fn write_mbr<W: Write + Seek>(&self, disk: &mut W) -> Result<()> {
-        let mut mbr = boot_code_sector();
+        let mut mbr = boot_code_sector(self.boot_message);
         mbr[440..444].copy_from_slice(&Uuid::new_v4().as_bytes()[..4]);
         for (index, (spec, placement)) in self.partitions.iter().enumerate().take(4) {
             let start = placement.offset / self.sector_size;
@@ -184,7 +186,7 @@ impl Layout {
 
         // Schutz-MBR: eine Partition vom Typ 0xEE über das ganze Laufwerk, damit
         // ältere Werkzeuge das Laufwerk nicht für leer halten.
-        let mut mbr = boot_code_sector();
+        let mut mbr = boot_code_sector(self.boot_message);
         mbr[446..462].copy_from_slice(&mbr_entry(0, 0xee, 1, last_lba.min(u64::from(u32::MAX))));
         mbr[510] = 0x55;
         mbr[511] = 0xaa;
@@ -198,11 +200,11 @@ impl Layout {
     }
 }
 
-/// MBR whose code tells BIOS users that the drive boots in UEFI mode only.
-/// Boot loaders with BIOS support replace it later.
-fn boot_code_sector() -> [u8; 512] {
+/// MBR whose code tells BIOS users why the drive does not boot. Boot loaders
+/// with BIOS support replace it.
+fn boot_code_sector(message: &str) -> [u8; 512] {
     let mut mbr = [0u8; 512];
-    let code = crate::bootcode::bios_message(0, crate::bootcode::UEFI_ONLY_DRIVE);
+    let code = crate::bootcode::bios_message(0, message);
     mbr[..code.len()].copy_from_slice(&code);
     mbr
 }

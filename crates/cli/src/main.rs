@@ -44,6 +44,25 @@ enum Command {
         #[arg(long, value_parser = parse_size)]
         length: Option<u64>,
     },
+    /// Format a drive without making it bootable (one FAT32 partition)
+    Format {
+        /// Drive (e.g. /dev/sdb) or image file
+        target: PathBuf,
+        /// Volume label, at most 11 characters
+        #[arg(long, default_value = "USB")]
+        label: String,
+        #[arg(long, value_enum, default_value_t = Scheme::Mbr)]
+        scheme: Scheme,
+        /// Do not ask for confirmation
+        #[arg(long)]
+        yes: bool,
+        /// Allow fixed drives and external hard disks as target
+        #[arg(long)]
+        include_fixed: bool,
+        /// Size of a new image file, e.g. 8G or 512M
+        #[arg(long, value_parser = parse_size)]
+        size: Option<u64>,
+    },
     /// Write an image to a drive or image file
     Write {
         image: PathBuf,
@@ -90,6 +109,15 @@ enum Scheme {
     Gpt,
 }
 
+impl From<Scheme> for urbformat_core::partition::PartitionScheme {
+    fn from(scheme: Scheme) -> Self {
+        match scheme {
+            Scheme::Mbr => Self::Mbr,
+            Scheme::Gpt => Self::Gpt,
+        }
+    }
+}
+
 /// Size with optional suffix K, M, G or T (powers of 1024).
 fn parse_size(text: &str) -> Result<u64, String> {
     let text = text.trim();
@@ -109,18 +137,26 @@ fn main() -> ExitCode {
         Command::Inspect { image } => commands::inspect::run(&image),
         Command::Hash { file, algorithm } => commands::hash::run(&file, &algorithm),
         Command::Backup { drive, output, length } => commands::backup::run(&drive, &output, length),
+        Command::Format { target, label, scheme, yes, include_fixed, size } => {
+            commands::format::run(&commands::format::Args { target, label, scheme: scheme.into(), yes, include_fixed, size })
+        }
         Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, size } => {
             let mode = match mode {
                 Mode::Auto => None,
                 Mode::Dd => Some(commands::write::WriteMode::Dd),
                 Mode::Iso => Some(commands::write::WriteMode::Iso),
             };
-            let scheme = match scheme {
-                Scheme::Mbr => urbformat_core::partition::PartitionScheme::Mbr,
-                Scheme::Gpt => urbformat_core::partition::PartitionScheme::Gpt,
-            };
             commands::write::run(&commands::write::Args {
-                image, target, verify, yes, include_fixed, force, mode, scheme, label, size,
+                image,
+                target,
+                verify,
+                yes,
+                include_fixed,
+                force,
+                mode,
+                scheme: scheme.into(),
+                label,
+                size,
             })
         }
     };

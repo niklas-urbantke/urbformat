@@ -2,9 +2,11 @@
 //! One module per subcommand.
 
 pub mod backup;
+pub mod format;
 pub mod hash;
 pub mod inspect;
 pub mod list;
+mod target;
 pub mod write;
 
-pub type Result = std::result::Result<(), Box<dyn std::error::Error>>;
+pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;

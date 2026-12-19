@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Writes an image to a drive or into a file, in DD or ISO mode.
 
-use std::io::{self, BufRead, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use urbformat_core::image::{self, ImageKind};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_jobs::{DdJob, IsoJob, Phase, Target};
-use urbformat_platform::Device;
+use urbformat_jobs::{DdJob, IsoJob, Phase};
 
 use crate::format;
 use crate::progress_bar::ProgressBar;
@@ -43,22 +41,8 @@ fn default_mode(kind: &ImageKind) -> WriteMode {
 }
 
 pub fn run(args: &Args) -> super::Result {
-    let target = if is_device_path(&args.target) {
-        let device = urbformat_platform::list_devices()?
-            .into_iter()
-            .find(|d| d.path == args.target)
-            .ok_or_else(|| format!("{} is not a known drive", args.target.display()))?;
-        if device.is_candidate(args.include_fixed) && !args.yes && !confirm(&device)? {
-            return Err("cancelled".into());
-        }
-        Target::Device(device)
-    } else {
-        Target::File(args.target.clone())
-    };
-    let name = match &target {
-        Target::Device(device) => device.display_name(),
-        Target::File(path) => path.display().to_string(),
-    };
+    let target = super::target::resolve(&args.target, args.include_fixed, args.yes)?;
+    let name = super::target::name(&target);
 
     let mode = match args.mode {
         Some(mode) => mode,
@@ -108,12 +92,12 @@ pub fn run(args: &Args) -> super::Result {
 
 /// One progress line per phase.
 #[derive(Default)]
-struct PhaseDisplay {
+pub struct PhaseDisplay {
     current: Option<(Phase, ProgressBar)>,
 }
 
 impl PhaseDisplay {
-    fn update(&mut self, phase: Phase, progress: Progress) {
+    pub fn update(&mut self, phase: Phase, progress: Progress) {
         if self.current.as_ref().map(|(p, _)| *p) != Some(phase) {
             self.finish();
             let label = match phase {
@@ -131,40 +115,9 @@ impl PhaseDisplay {
         }
     }
 
-    fn finish(&mut self) {
+    pub fn finish(&mut self) {
         if let Some((_, bar)) = self.current.take() {
             bar.finish();
         }
-    }
-}
-
-fn confirm(device: &Device) -> io::Result<bool> {
-    eprintln!("All data on {} ({}) will be destroyed.", device.display_name(), format::size(device.size));
-    for mountpoint in &device.mountpoints {
-        eprintln!("  mounted at {}", mountpoint.display());
-    }
-    eprint!("Type YES to continue: ");
-    io::stderr().flush()?;
-    let mut answer = String::new();
-    io::stdin().lock().read_line(&mut answer)?;
-    Ok(answer.trim() == "YES")
-}
-
-/// Drive paths are recognised by their prefix, everything else is a file.
-fn is_device_path(path: &Path) -> bool {
-    let text = path.to_string_lossy();
-    text.starts_with("/dev/") || text.starts_with(r"\\.\")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn recognises_drive_paths() {
-        assert!(is_device_path(Path::new("/dev/sdb")));
-        assert!(is_device_path(Path::new(r"\\.\PhysicalDrive2")));
-        assert!(!is_device_path(Path::new("out.img")));
-        assert!(!is_device_path(Path::new("/home/user/dev/out.img")));
     }
 }

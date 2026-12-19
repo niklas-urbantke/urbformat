@@ -9,6 +9,7 @@
 mod backup;
 mod dd;
 mod error;
+mod format;
 mod iso;
 mod syncing;
 mod target;
@@ -16,6 +17,7 @@ mod target;
 pub use backup::{BackupJob, run_backup};
 pub use dd::{DdJob, run_dd};
 pub use error::{JobError, Result};
+pub use format::{FormatJob, run_format};
 pub use iso::{IsoJob, IsoReport, run_iso};
 pub use target::Target;
 
