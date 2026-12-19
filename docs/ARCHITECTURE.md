@@ -36,7 +36,8 @@ crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
 crates/jobs/        urbformat-jobs: komplette Abläufe für Kommandozeile und Oberfläche
                     (dd, iso, format, check, backup), Ziel öffnen, Synchronisieren,
                     bios.rs entscheidet, ob und wie ein ISO per BIOS startet,
-                    iso.rs wählt FAT32 oder NTFS (Windows-ISOs, Dateien über 4 GB)
+                    iso.rs wählt FAT32 oder NTFS (Windows-ISOs, Dateien über 4 GB),
+                    file_system.rs beschreibt die Dateisysteme für ISO-Modus und Formatieren
 crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
 app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
 app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/

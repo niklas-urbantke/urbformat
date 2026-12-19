@@ -23,7 +23,7 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
   Windows 11, ohne Microsoft-Konto und mit lokalem Konto.
 - FreeDOS-Sticks für BIOS-Updates und Firmware-Werkzeuge, mit Tastaturlayout nach Sprache
 - Warnung vor UEFI-Bootloadern, die Secure Boot ablehnt (Sperrlisten DBX und SBAT)
-- Formatieren ohne Bootfähigkeit
+- Formatieren ohne Bootfähigkeit mit FAT32 oder NTFS
 - Prüfung auf defekte Blöcke und gefälschte Kapazität
 - Sichern eines Laufwerks als Image
 - Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
@@ -62,7 +62,7 @@ urbformat write Win11.iso /dev/sdX --win-skip-hardware-check --win-local-account
 ```
 
 ```bash
-urbformat format /dev/sdX --label DATEN
+urbformat format /dev/sdX --label Daten --fs ntfs
 ```
 
 ```bash

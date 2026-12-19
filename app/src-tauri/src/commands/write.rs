@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
 use urbformat_core::windows::unattend::WindowsOptions;
-use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, IsoFileSystem, IsoJob, JobProgress, Target};
+use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, FileSystem, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -46,7 +46,7 @@ pub struct WriteRequest {
     label: Option<String>,
     /// File system in ISO mode, chosen from the ISO if missing.
     #[serde(default)]
-    file_system: Option<IsoFileSystem>,
+    file_system: Option<FileSystem>,
     /// Choices for Windows Setup on Windows media.
     #[serde(default)]
     windows: WindowsOptions,
@@ -124,6 +124,11 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
             target,
             scheme: request.scheme,
             label: request.label.unwrap_or_else(|| "USB".into()),
+            // FreeDOS startet nur von FAT, die Auswahl gilt deshalb nur beim leeren Formatieren.
+            file_system: match request.mode {
+                Mode::Format => request.file_system.unwrap_or(FileSystem::Fat32),
+                _ => FileSystem::Fat32,
+            },
             include_fixed: request.include_fixed,
             file_size: None,
             boot: match request.mode {

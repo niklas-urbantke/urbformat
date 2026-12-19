@@ -21,6 +21,7 @@ const HINTS = {
   ntfs: "Auf NTFS startet der Stick per UEFI über UEFI:NTFS.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
+  formatNtfs: "Das Laufwerk bekommt eine leere NTFS-Partition und ist nicht bootfähig. macOS liest NTFS nur.",
   freedos:
     "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
 };
@@ -107,12 +108,17 @@ function applyMode() {
     }
     partitionSelect.disabled = freedos;
     labelInput.disabled = false;
-    applyFileSystem(null, false);
+    // Leer formatieren geht mit FAT32 und NTFS, FreeDOS startet nur von FAT32.
+    filesystemSelect.querySelector('option[value="ntfs"]').disabled = freedos;
+    filesystemSelect.querySelector('option[value="fat32"]').disabled = false;
+    if (freedos) {
+      filesystemSelect.value = "fat32";
+    }
+    filesystemSelect.disabled = freedos;
     applyLabelLimit();
-    // Formatieren kann bisher nur FAT32.
-    filesystemSelect.disabled = true;
     targetSelect.value = freedos ? "bios" : "none";
-    modeHint.textContent = freedos ? HINTS.freedos : HINTS.format;
+    const ntfs = filesystemSelect.value === "ntfs";
+    modeHint.textContent = freedos ? HINTS.freedos : ntfs ? HINTS.formatNtfs : HINTS.format;
     document.dispatchEvent(new Event("selection-change"));
     return;
   }
@@ -157,6 +163,10 @@ function onImageChange() {
 
 /** Ein anderes Dateisystem ändert den BIOS-Start und die erlaubte Bezeichnung. */
 function onFileSystemChange() {
+  if (formatOnly()) {
+    applyMode();
+    return;
+  }
   const image = currentImage();
   if (image?.boot) {
     // Der BIOS-Start hängt vom Dateisystem ab: SYSLINUX braucht FAT32, BOOTMGR NTFS.
@@ -183,6 +193,8 @@ function biosSupport(image, fileSystem) {
 function onBootChange() {
   if (formatOnly()) {
     labelInput.value = bootSelect.value === "freedos" ? "FREEDOS" : labelInput.value || "USB";
+    // Das Dateisystem eines zuvor gewählten ISOs gilt nicht fürs Formatieren.
+    filesystemSelect.value = "fat32";
     applyMode();
   } else {
     onImageChange();
@@ -201,6 +213,7 @@ export function currentOptions() {
       mode: bootSelect.value === "freedos" ? "freedos" : "format",
       scheme: partitionSelect.value,
       label: labelInput.value.trim() || null,
+      fileSystem: filesystemSelect.value,
       badBlockPasses: badBlockPasses(),
       language: navigator.language,
     };
