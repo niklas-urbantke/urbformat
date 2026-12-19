@@ -39,27 +39,31 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
 - **Kommandozeile** `list`, `inspect`, `hash`, `write`, `format`, `check`, `backup`
 - **Oberfläche** (Tauri 2, urbDesign, Aufbau nach Rufus): Laufwerksliste, Startart Image,
   FreeDOS oder „Nicht bootfähig“, ISO- oder DD-Modus, Zielsystem BIOS oder UEFI, Partitionsschema,
-  Dateisystem FAT32 oder NTFS, Bezeichnung, Blockprüfung, Prüfen nach dem Schreiben, Fortschritt
-  mit Geschwindigkeit, Abbruch, Bestätigungsdialog, Dialog für die Windows-Anpassungen
+  Dateisystem FAT32, NTFS oder exFAT, Bezeichnung, Größe der Persistenz-Partition, Blockprüfung,
+  Prüfen nach dem Schreiben, Fortschritt mit Geschwindigkeit, Abbruch, Bestätigungsdialog, Dialog
+  für die Windows-Anpassungen, Sichern des Laufwerks
 - **Windows und macOS**: Laufwerkszugriff geschrieben (DeviceIoControl mit Sperren der Volumes bzw.
   diskutil und authopen). Der Workflow `.github/workflows/drive-tests.yml` testet ihn auf einer VHD
   bzw. RAM-Disk, der letzte Lauf war auf beiden Systemen erfolgreich.
 - Boot-Test in QEMU für BIOS, UEFI und FreeDOS (`tests/boot/boot_test.py`)
 
-Tests: 73 im Kern, 10 in den Jobs, 20 in der Plattformschicht, 4 in der Kommandozeile, 1 in der
+Tests: 115 im Kern, 15 in den Jobs, 20 in der Plattformschicht, 4 in der Kommandozeile, 1 in der
 Oberfläche, dazu die Tests der Regelprüfung.
 
 ## Bekannte Lücken
 
 - BIOS-Start im ISO-Modus nur für ISOs mit ISOLINUX 6. ISOs mit älterem ISOLINUX oder nur GRUB
   (etwa Ubuntu) starten im ISO-Modus nur per UEFI, im DD-Modus aber auch per BIOS.
-- UDF und ext fehlen. exFAT startet im ISO-Modus nur per UEFI (kein BIOS-Bootcode).
+- ext gibt es nur als leeres ext3 für die Persistenz, nicht zum Formatieren. exFAT startet im
+  ISO-Modus nur per UEFI (kein BIOS-Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
 - Sichern als VHDX, Grub4DOS und UEFI-Shell fehlen.
 - Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
   Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
+- Windows-, exFAT- und Persistenz-Sticks sind nur als Image in QEMU geprüft (Windows 11 bis zum
+  Desktop, Linux Mint mit Persistenz), noch nicht auf dem echten Stick und an einem echten PC.
 - Ein echter Klick in der Oberfläche bis zum Schreiben auf den Stick ist nicht automatisiert
   getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft, die Jobs über die
   Kommandozeile am Stick.
