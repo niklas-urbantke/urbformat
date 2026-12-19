@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Saves a drive as a raw image file (DD image).
+//! Saves a drive as a raw image file (DD image) or as a fixed VHD.
 
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
 use std::path::PathBuf;
 
 use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_core::vhd;
 use urbformat_platform::Device;
 
-use crate::{JobProgress, Phase, Result};
+use crate::{JobError, JobProgress, Phase, Result};
 
 const CHUNK: usize = 4 * 1024 * 1024;
 
@@ -18,6 +19,26 @@ pub struct BackupJob {
     pub output: PathBuf,
     /// Reads only the first bytes, for example to test the boot area.
     pub length: Option<u64>,
+    pub format: BackupFormat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BackupFormat {
+    /// The bytes of the drive, nothing else.
+    #[default]
+    Raw,
+    /// Fixed VHD: the raw bytes followed by a footer, Windows mounts it directly.
+    Vhd,
+}
+
+impl BackupFormat {
+    /// VHD for files ending in .vhd, raw otherwise.
+    pub fn from_path(path: &std::path::Path) -> Self {
+        match path.extension().and_then(|e| e.to_str()) {
+            Some(extension) if extension.eq_ignore_ascii_case("vhd") => BackupFormat::Vhd,
+            _ => BackupFormat::Raw,
+        }
+    }
 }
 
 /// Returns the number of bytes saved.
@@ -25,11 +46,22 @@ pub fn run_backup(job: &BackupJob, cancel: &CancelToken, on_progress: &mut dyn F
     on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
     let mut input = urbformat_platform::open_for_read(&job.device)?;
     let total = job.length.map_or(job.device.size, |length| length.min(job.device.size));
+    if job.format == BackupFormat::Vhd && (total > vhd::MAX_SIZE || total % 512 != 0) {
+        return Err(JobError::Refused("VHD holds at most 2040 GB in whole sectors".into()));
+    }
     let mut output = BufWriter::with_capacity(CHUNK, File::create(&job.output)?);
     copy_exact(&mut input, &mut output, total, cancel, on_progress)?;
+    if job.format == BackupFormat::Vhd {
+        output.write_all(&vhd_footer(total))?;
+    }
     output.flush()?;
     output.get_ref().sync_all()?;
     Ok(total)
+}
+
+fn vhd_footer(size: u64) -> [u8; vhd::FOOTER_SIZE] {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    vhd::fixed_footer(size, now, *uuid::Uuid::new_v4().as_bytes())
 }
 
 fn copy_exact(
@@ -64,5 +96,24 @@ mod tests {
         copy_exact(&mut data.as_slice(), &mut output, 6000, &CancelToken::new(), &mut |p| last = Some(p)).unwrap();
         assert_eq!(output, &data[..6000]);
         assert_eq!(last.map(|p| (p.done, p.total)), Some((6000, Some(6000))));
+    }
+
+    #[test]
+    fn qemu_img_reads_the_vhd() {
+        assert_eq!(BackupFormat::from_path(std::path::Path::new("stick.VHD")), BackupFormat::Vhd);
+        assert_eq!(BackupFormat::from_path(std::path::Path::new("stick.img")), BackupFormat::Raw);
+        let file = tempfile::Builder::new().suffix(".vhd").tempfile().unwrap();
+        let size = 64u64 << 20;
+        let mut contents = vec![0u8; size as usize];
+        contents[510] = 0x55;
+        contents.extend_from_slice(&vhd_footer(size));
+        std::fs::write(file.path(), contents).unwrap();
+        let Ok(output) = std::process::Command::new("qemu-img").args(["info", "--output=json", "-f", "vpc"]).arg(file.path()).output() else {
+            eprintln!("qemu-img missing, check skipped");
+            return;
+        };
+        let info = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{info}");
+        assert!(info.contains("\"virtual-size\": 67108864"), "{info}");
     }
 }

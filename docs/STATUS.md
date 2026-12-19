@@ -33,7 +33,7 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
   Oberfläche (D-017)
 - **Formatieren** ohne Bootfähigkeit (eine Partition mit FAT32, NTFS oder exFAT)
 - **Blockprüfung**: Kapazitätsprobe gegen gefälschte Sticks, danach 1 bis 4 Durchgänge mit Testmuster
-- **Sichern** eines Laufwerks als Roh-Image (`urbformat backup`)
+- **Sichern** eines Laufwerks als Roh-Image oder festes VHD (`urbformat backup`, Endung .vhd)
 - **Prüfsummen** MD5, SHA-1, SHA-256, SHA-512
 - **Ohne Root unter Linux**: Aushängen und Öffnen über udisks2, polkit fragt nach dem Passwort
 - **Kommandozeile** `list`, `inspect`, `hash`, `write`, `format`, `check`, `backup`
@@ -56,7 +56,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - UDF und ext fehlen. exFAT startet im ISO-Modus nur per UEFI (kein BIOS-Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
-- Sichern als VHD/VHDX, Grub4DOS und UEFI-Shell fehlen.
+- Sichern als VHDX, Sichern in der Oberfläche, Grub4DOS und UEFI-Shell fehlen.
 - Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
   Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.

@@ -26,7 +26,7 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 - Warnung vor UEFI-Bootloadern, die Secure Boot ablehnt (Sperrlisten DBX und SBAT)
 - Formatieren ohne Bootfähigkeit mit FAT32, NTFS oder exFAT
 - Prüfung auf defekte Blöcke und gefälschte Kapazität
-- Sichern eines Laufwerks als Image
+- Sichern eines Laufwerks als Roh-Image oder VHD
 - Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
 - Kein Start mit Root nötig: Rechte fragt das System über polkit ab
 
@@ -80,7 +80,7 @@ urbformat check /dev/sdX --passes 2
 ```
 
 ```bash
-urbformat backup /dev/sdX stick.img
+urbformat backup /dev/sdX stick.vhd
 ```
 
 Vor dem Überschreiben fragt urbformat nach, Systemlaufwerke verweigert es. Feste Laufwerke und

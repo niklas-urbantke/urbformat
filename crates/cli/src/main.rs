@@ -38,7 +38,7 @@ enum Command {
     Backup {
         /// Drive to read, e.g. /dev/sdb
         drive: PathBuf,
-        /// Image file to create
+        /// Image file to create; a name ending in .vhd gives a fixed VHD
         output: PathBuf,
         /// Read only the first part of the drive, e.g. 256M
         #[arg(long, value_parser = parse_size)]

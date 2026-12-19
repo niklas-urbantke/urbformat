@@ -11,6 +11,7 @@ urbformat-core.workspace = true
 urbformat-platform.workspace = true
 thiserror.workspace = true
 serde.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

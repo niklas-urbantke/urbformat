@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Saves a drive as a raw image file.
+//! Saves a drive as a raw image file or, for names ending in .vhd, as a fixed VHD.
 
 use std::path::Path;
 
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_jobs::BackupJob;
+use urbformat_jobs::{BackupFormat, BackupJob};
 
 use crate::format;
 use crate::progress_bar::ProgressBar;
@@ -14,7 +14,8 @@ pub fn run(drive: &Path, output: &Path, length: Option<u64>) -> super::Result {
         .into_iter()
         .find(|d| d.path == drive)
         .ok_or_else(|| format!("{} is not a known drive", drive.display()))?;
-    let job = BackupJob { device: device.clone(), output: output.to_path_buf(), length };
+    let format = BackupFormat::from_path(output);
+    let job = BackupJob { device: device.clone(), output: output.to_path_buf(), length, format };
     let mut bar = ProgressBar::new("Reading");
     let saved = urbformat_jobs::run_backup(&job, &CancelToken::new(), &mut |p| bar.update(Progress { done: p.done, total: p.total }))?;
     bar.finish();

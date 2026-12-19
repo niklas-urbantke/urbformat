@@ -18,7 +18,7 @@ mod persistence;
 mod syncing;
 mod target;
 
-pub use backup::{BackupJob, run_backup};
+pub use backup::{BackupFormat, BackupJob, run_backup};
 pub use check::{CheckJob, MAX_PASSES, run_check};
 pub use dd::{DdJob, run_dd};
 pub use error::{JobError, Result};
