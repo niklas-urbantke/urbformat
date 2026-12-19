@@ -21,6 +21,7 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 - Windows-Installationssticks aus Windows-ISOs: NTFS, ohne install.wim zu teilen, Start
   per BIOS und per UEFI (über UEFI:NTFS, auch mit Secure Boot). Auf Wunsch ohne Hardwareprüfung von
   Windows 11, ohne Microsoft-Konto und mit lokalem Konto.
+- Persistenz für Ubuntu, Linux Mint und Debian live: Änderungen im Live-System bleiben erhalten
 - FreeDOS-Sticks für BIOS-Updates und Firmware-Werkzeuge, mit Tastaturlayout nach Sprache
 - Warnung vor UEFI-Bootloadern, die Secure Boot ablehnt (Sperrlisten DBX und SBAT)
 - Formatieren ohne Bootfähigkeit mit FAT32, NTFS oder exFAT
@@ -32,7 +33,7 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 Für Windows und macOS ist der Laufwerkszugriff geschrieben, aber noch nicht auf echter Hardware
 getestet. Windows-Sticks sind in einer virtuellen Maschine bis zur fertigen Installation getestet,
 am echten Stick noch nicht.
-Es fehlen noch ext2/3/4, Persistenz und der BIOS-Start im ISO-Modus für ISOs, die nur GRUB
+Es fehlen noch ext4 zum Formatieren und der BIOS-Start im ISO-Modus für ISOs, die nur GRUB
 nutzen. Den genauen Stand beschreibt [docs/STATUS.md](docs/STATUS.md),
 den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).
 
@@ -56,6 +57,10 @@ urbformat write ubuntu.iso /dev/sdX --verify
 
 ```bash
 urbformat write debian.iso /dev/sdX --mode iso --scheme gpt
+```
+
+```bash
+urbformat write ubuntu.iso /dev/sdX --persistence 8G
 ```
 
 ```bash

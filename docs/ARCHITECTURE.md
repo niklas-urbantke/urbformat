@@ -14,9 +14,9 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen, UDF für Windows-ISOs
   src/partition.rs    MBR und GPT planen und schreiben
   src/bootcode.rs     Kleiner BIOS-Bootcode, der einen Hinweis ausgibt
-  src/filesystem/     Eigene Schreiber für FAT32, NTFS (ntfs/) und exFAT (exfat/), Lesen zum
-                      Prüfen (fatfs, ntfs-Crate, eigener exFAT-Leser) hinter TreeReader,
-                      Partitionsausschnitt
+  src/filesystem/     Eigene Schreiber für FAT32, NTFS (ntfs/) und exFAT (exfat/), leeres ext3
+                      für Persistenz (ext3/), Lesen zum Prüfen (fatfs, ntfs-Crate, eigener
+                      exFAT-Leser) hinter TreeReader, Partitionsausschnitt
   src/aligned.rs      Blockweise ausgerichteter Zugriff (rohe Laufwerke unter Windows und macOS)
   src/surface.rs      Blockprüfung und Kapazitätsprobe
   src/syslinux.rs     SYSLINUX auf FAT32 installieren (aus syslxmod.c und setadv.c übertragen)
@@ -38,7 +38,8 @@ crates/jobs/        urbformat-jobs: komplette Abläufe für Kommandozeile und Ob
                     (dd, iso, format, check, backup), Ziel öffnen, Synchronisieren,
                     bios.rs entscheidet, ob und wie ein ISO per BIOS startet,
                     iso.rs wählt FAT32 oder NTFS (Windows-ISOs, Dateien über 4 GB),
-                    file_system.rs beschreibt die Dateisysteme für ISO-Modus und Formatieren
+                    file_system.rs beschreibt die Dateisysteme für ISO-Modus und Formatieren,
+                    persistence.rs erkennt casper und Debian live und ergänzt die Kernel-Option
 crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
 app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
 app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/

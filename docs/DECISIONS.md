@@ -154,6 +154,16 @@ der Spezifikation beschrieben komprimiert. Geprüft wird beim Schreiben mit eine
 alle Prüfsummen kontrolliert, in den Tests zusätzlich mit fsck.exfat. Im ISO-Modus startet exFAT
 wie NTFS über UEFI:NTFS, einen BIOS-Bootcode gibt es nicht. Automatisch gewählt wird exFAT nie.
 
+### D-022: Persistenz für Linux-Live-Sticks wie bei Rufus (2026-12-19)
+
+Für ISOs mit casper (Ubuntu, Linux Mint) oder Debian live gibt es im ISO-Modus auf FAT32 eine
+persistente Partition hinter der Datenpartition. Sie bekommt ein eigenes ext3 (wie Rufus, ext3 ist
+die Vorgabe dort) mit der Bezeichnung casper-rw bzw. persistence, für Debian zusätzlich
+persistence.conf mit „/ union“. In den Bootmenüs (grub.cfg, loopback.cfg, SYSLINUX-Konfiguration)
+kommt die Kernel-Option persistent bzw. persistence dazu, in derselben Reihenfolge der Muster wie in
+Rufus `fix_config`. Mindestgröße 256 MB. Die Label-Anpassung in den Bootmenüs betrifft wie bei Rufus
+nur noch Kernel- und Suchzeilen, Menütitel bleiben unverändert.
+
 ## Offen
 
 ### O-4: Windows To Go

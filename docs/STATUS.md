@@ -24,6 +24,9 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
 - **Windows-Anpassungen** (D-020) als `autounattend.xml`: Hardwareprüfung überspringen, ohne
   Microsoft-Konto, lokales Konto, Sprache und Region, keine Datenerfassung, kein BitLocker.
   Dialog in der Oberfläche nach dem Klick auf Start, Schalter `--win-…` in der Kommandozeile.
+- **Persistenz** für Ubuntu, Linux Mint und Debian live (D-022): eigene ext3-Partition, Kernel-Option
+  in den Bootmenüs. Mit Linux Mint 22 in QEMU geprüft: Dateien aus dem Live-System landen auf der
+  Partition casper-rw.
 - **FreeDOS-Sticks** (`urbformat format --freedos --keyboard de`), Tastaturlayout nach Sprache (D-016)
 - **Secure-Boot-Prüfung**: alle .efi-Dateien eines ISOs gegen DBX und SBAT, Windows-Bootmanager
   zusätzlich nach ihrer Sicherheitsversion (SVN), Warnung in `urbformat inspect` und in der
@@ -53,7 +56,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - UDF und ext fehlen. exFAT startet im ISO-Modus nur per UEFI (kein BIOS-Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
-- Persistenz, Sichern als VHD/VHDX, Grub4DOS und UEFI-Shell fehlen.
+- Sichern als VHD/VHDX, Grub4DOS und UEFI-Shell fehlen.
 - Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
   Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
@@ -71,5 +74,5 @@ Oberfläche, dazu die Tests der Regelprüfung.
 1. Windows-Stick am echten USB-Stick schreiben und an einem PC starten (braucht die Bestätigung
    im Passwortdialog)
 2. BIOS-Start für ISOs mit GRUB 2: GRUB-Bootcode und core.img mitliefern
-3. Persistenz für Linux-Live-Sticks
-4. ext2/3/4 für Persistenz und zum Formatieren
+3. ext4 auch zum Formatieren und für andere Persistenz-Varianten (z. B. Fedora)
+4. Grub4DOS, UEFI-Shell, Übersetzungen
