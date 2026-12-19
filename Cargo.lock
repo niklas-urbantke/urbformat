@@ -4287,7 +4287,7 @@ checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "urbformat-cli"
-version = "0.1.0"
+version = "2026.12.19"
 dependencies = [
  "clap",
  "ctrlc",
@@ -4298,7 +4298,7 @@ dependencies = [
 
 [[package]]
 name = "urbformat-core"
-version = "0.1.0"
+version = "2026.12.19"
 dependencies = [
  "bzip2",
  "crc32fast",
@@ -4320,7 +4320,7 @@ dependencies = [
 
 [[package]]
 name = "urbformat-gui"
-version = "0.1.0"
+version = "2026.12.19"
 dependencies = [
  "serde",
  "serde_json",
@@ -4334,7 +4334,7 @@ dependencies = [
 
 [[package]]
 name = "urbformat-jobs"
-version = "0.1.0"
+version = "2026.12.19"
 dependencies = [
  "serde",
  "tempfile",
@@ -4346,7 +4346,7 @@ dependencies = [
 
 [[package]]
 name = "urbformat-platform"
-version = "0.1.0"
+version = "2026.12.19"
 dependencies = [
  "libc",
  "plist",
