@@ -512,7 +512,7 @@ fn verify_tree<R: Read + io::Seek>(
             }
             comparer.expect_end()
         })
-        .map_err(|e| JobError::Refused(format!("verification of {} failed: {e}", entry.path_string())))?;
+        .map_err(|e| JobError::Refused(format!("verification of {} failed ({e}): the drive returned other data than was written and may be faulty, a bad block check tells", entry.path_string())))?;
     }
     Ok(())
 }

@@ -158,6 +158,18 @@ function showProgress(progress) {
   setStatus(`${label}: ${percent} %${rate}`);
 }
 
+/** Häufige Fehler des Kerns auf Deutsch, die übrigen bleiben englisch. */
+function explainError(message) {
+  if (message.includes("may be faulty, a bad block check tells")) {
+    return (
+      "Die Prüfung nach dem Schreiben ist fehlgeschlagen: Das Laufwerk liefert andere Daten zurück, " +
+      "als geschrieben wurden, und ist vermutlich defekt. Gewissheit gibt die Blockprüfung " +
+      "unter „Erweiterte Formatierungsoptionen“."
+    );
+  }
+  return message;
+}
+
 function showFinished(result) {
   setRunning(false);
   if (result.ok) {
@@ -177,7 +189,7 @@ function showFinished(result) {
     setStatus(message, true);
   } else {
     setBusy(false);
-    setStatus(result.message, true);
+    setStatus(explainError(result.message), true);
   }
   refreshDevices();
 }

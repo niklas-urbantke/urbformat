@@ -9,7 +9,7 @@ pub enum Error {
     #[error("operation cancelled")]
     Cancelled,
 
-    #[error("verification failed at byte offset {offset}")]
+    #[error("verification failed at byte offset {offset}: the drive returned other data than was written and may be faulty, a bad block check tells")]
     VerifyMismatch { offset: u64 },
 
     #[error("target is too small: the image needs {needed} bytes, the target has {available} bytes")]
