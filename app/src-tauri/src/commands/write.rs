@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
-use urbformat_jobs::{DdJob, IsoJob, JobProgress, Target};
+use urbformat_jobs::{DdJob, FormatJob, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -27,13 +27,15 @@ pub struct WriteState {
 enum Mode {
     Dd,
     Iso,
+    Format,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteRequest {
     device_path: PathBuf,
-    image_path: PathBuf,
+    /// Missing when the drive is only formatted.
+    image_path: Option<PathBuf>,
     verify: bool,
     include_fixed: bool,
     mode: Mode,
@@ -54,6 +56,7 @@ struct Finished {
 enum Job {
     Dd(DdJob),
     Iso(IsoJob),
+    Format(FormatJob),
 }
 
 impl Job {
@@ -66,6 +69,7 @@ impl Job {
                     .then(|| "Das ISO enthält keinen UEFI-Bootloader, der Stick startet vermutlich nicht.".to_string());
                 Ok((report.written, warning))
             }
+            Job::Format(job) => urbformat_jobs::run_format(job, cancel, on_progress).map(|_| (0, None)),
         }
     }
 }
@@ -82,19 +86,31 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
         .find(|d| d.path == request.device_path)
         .ok_or_else(|| format!("Das Laufwerk {} ist nicht mehr vorhanden.", request.device_path.display()))?;
 
+    let target = Target::Device(device);
+    let image = match (request.mode, request.image_path) {
+        (Mode::Format, _) => PathBuf::new(),
+        (_, Some(path)) => path,
+        (_, None) => return Err("Es ist kein Image ausgewählt.".into()),
+    };
     let cancel = CancelToken::new();
     *running = Some(cancel.clone());
-    let target = Target::Device(device);
     let job = match request.mode {
+        Mode::Format => Job::Format(FormatJob {
+            target,
+            scheme: request.scheme,
+            label: request.label.unwrap_or_else(|| "USB".into()),
+            include_fixed: request.include_fixed,
+            file_size: None,
+        }),
         Mode::Dd => Job::Dd(DdJob {
-            image: request.image_path,
+            image,
             target,
             verify: request.verify,
             include_fixed: request.include_fixed,
             force: false,
         }),
         Mode::Iso => Job::Iso(IsoJob {
-            image: request.image_path,
+            image,
             target,
             scheme: request.scheme,
             label: request.label,

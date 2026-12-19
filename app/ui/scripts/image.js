@@ -47,6 +47,7 @@ async function loadImage(path) {
     imagePath = path;
     imageInfo = info;
     imageOption.textContent = fileName(path);
+    // Eine neue Auswahl bedeutet immer: dieses Image schreiben.
     bootSelect.value = "image";
     summary.textContent = summarizeImage(info);
     summary.title = describeImage(info).map(([term, value]) => `${term}: ${value}`).join("\n");

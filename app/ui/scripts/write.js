@@ -28,7 +28,8 @@ let running = false;
 let speed = { phase: null, time: 0, done: 0, bytesPerSecond: 0 };
 
 function updateStartButton() {
-  startButton.disabled = running || !currentDevice() || !currentImage() || !currentOptions();
+  // currentOptions ist ohne passendes Image null, nur das Formatieren braucht keins.
+  startButton.disabled = running || !currentDevice() || !currentOptions();
 }
 
 function setRunning(isRunning) {
@@ -57,7 +58,7 @@ async function start() {
   const device = currentDevice();
   const image = currentImage();
   const options = currentOptions();
-  if (!device || !image || !options || !(await askForConfirmation(device))) {
+  if (!device || !options || !(await askForConfirmation(device))) {
     return;
   }
   setRunning(true);
@@ -67,7 +68,7 @@ async function start() {
   try {
     await startWrite({
       devicePath: device.path,
-      imagePath: image.path,
+      imagePath: image?.path ?? null,
       verify: verifyCheck.checked,
       includeFixed: includeFixedDrives(),
       ...options,
@@ -115,7 +116,9 @@ function showFinished(result) {
   if (result.ok) {
     setProgress(1);
     const warning = result.warning ? ` ${result.warning}` : "";
-    setStatus(`Fertig: ${formatSize(result.written)} geschrieben.${warning}`, Boolean(result.warning));
+    // Beim reinen Formatieren gibt es keine Datenmenge, die sich zu nennen lohnt.
+    const what = result.written > 0 ? `${formatSize(result.written)} geschrieben` : "Laufwerk formatiert";
+    setStatus(`Fertig: ${what}.${warning}`, Boolean(result.warning));
   } else if (result.cancelled) {
     setBusy(false);
     setStatus("Abgebrochen. Das Laufwerk ist unvollständig beschrieben.", true);

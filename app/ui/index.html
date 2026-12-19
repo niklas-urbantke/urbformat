@@ -54,7 +54,7 @@
           <div class="cluster cluster--tight">
             <select id="boot-select" class="select grow">
               <option value="image">Disk- oder ISO-Image (bitte auswählen)</option>
-              <option value="none" disabled>Nicht bootfähig</option>
+              <option value="none">Nicht bootfähig</option>
               <option value="freedos" disabled>FreeDOS</option>
             </select>
             <button id="hash-button" class="btn btn--secondary btn--icon btn--sm" type="button" disabled
@@ -71,6 +71,7 @@
           <select id="mode-select" class="select" disabled>
             <option value="iso">ISO-Modus: Dateien kopieren, Stick bleibt beschreibbar</option>
             <option value="dd">DD-Modus: Image 1:1 schreiben</option>
+            <option value="format" hidden>Nur formatieren</option>
           </select>
         </div>
 
@@ -87,6 +88,7 @@
             <select id="target-select" class="select" disabled>
               <option value="image">Wie im Image vorgesehen</option>
               <option value="uefi">UEFI (ohne CSM)</option>
+              <option value="none" hidden>Keins, nicht bootfähig</option>
             </select>
           </div>
         </div>

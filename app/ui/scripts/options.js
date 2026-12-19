@@ -3,6 +3,7 @@
 
 import { currentImage } from "./image.js";
 
+const bootSelect = document.getElementById("boot-select");
 const modeSelect = document.getElementById("mode-select");
 const partitionSelect = document.getElementById("partition-select");
 const targetSelect = document.getElementById("target-select");
@@ -15,7 +16,13 @@ const HINTS = {
   dd: "Im DD-Modus wird das Image unverändert geschrieben, Formatierungsoptionen entfallen.",
   iso: "Der Stick startet per UEFI. Der BIOS-Start im ISO-Modus folgt in einer späteren Version.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
+  format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
 };
+
+/** Nur formatieren statt ein Image zu schreiben (Startart „Nicht bootfähig“). */
+function formatOnly() {
+  return bootSelect.value === "none";
+}
 
 /** Welche Modi zum Image passen, der erste ist die Vorgabe. */
 function modesFor(info) {
@@ -31,6 +38,17 @@ function modesFor(info) {
 }
 
 function applyMode() {
+  if (formatOnly()) {
+    modeSelect.disabled = true;
+    modeSelect.value = "format";
+    partitionSelect.disabled = false;
+    labelInput.disabled = false;
+    filesystemSelect.disabled = false;
+    targetSelect.value = "none";
+    modeHint.textContent = HINTS.format;
+    document.dispatchEvent(new Event("selection-change"));
+    return;
+  }
   const image = currentImage();
   const modes = image ? modesFor(image.info) : [];
   const mode = modes.includes(modeSelect.value) ? modeSelect.value : null;
@@ -56,8 +74,20 @@ function onImageChange() {
   applyMode();
 }
 
+function onBootChange() {
+  if (formatOnly()) {
+    labelInput.value = labelInput.value || "USB";
+    applyMode();
+  } else {
+    onImageChange();
+  }
+}
+
 /** Die Optionen für den Schreibvorgang oder null, wenn nichts Sinnvolles möglich ist. */
 export function currentOptions() {
+  if (formatOnly()) {
+    return { mode: "format", scheme: partitionSelect.value, label: labelInput.value.trim() || null };
+  }
   const image = currentImage();
   if (!image || !modesFor(image.info).includes(modeSelect.value)) {
     return null;
@@ -71,6 +101,7 @@ export function currentOptions() {
 
 export function initOptions() {
   modeSelect.addEventListener("change", applyMode);
+  bootSelect.addEventListener("change", onBootChange);
   labelInput.addEventListener("input", () => {
     // FAT kennt nur Großbuchstaben in der Bezeichnung.
     labelInput.value = labelInput.value.toUpperCase();
