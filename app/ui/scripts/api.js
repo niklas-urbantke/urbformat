@@ -5,6 +5,11 @@
 const { invoke } = window.__TAURI__.core;
 const { open } = window.__TAURI__.dialog;
 const { getCurrentWindow } = window.__TAURI__.window;
+const { listen } = window.__TAURI__.event;
+
+export function initialImage() {
+  return invoke("initial_image");
+}
 
 export function listDevices(includeFixed) {
   return invoke("list_devices", { includeFixed });
@@ -40,4 +45,20 @@ export function minimizeWindow() {
 
 export function toggleMaximizeWindow() {
   return getCurrentWindow().toggleMaximize();
+}
+
+export function startWrite(devicePath, imagePath, verify, includeFixed) {
+  return invoke("start_write", { devicePath, imagePath, verify, includeFixed });
+}
+
+export function cancelWrite() {
+  return invoke("cancel_write");
+}
+
+export function onWriteProgress(handler) {
+  return listen("write-progress", (event) => handler(event.payload));
+}
+
+export function onWriteFinished(handler) {
+  return listen("write-finished", (event) => handler(event.payload));
 }

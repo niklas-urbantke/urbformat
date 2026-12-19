@@ -7,10 +7,14 @@ mod commands;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(commands::write::WriteState::default())
         .invoke_handler(tauri::generate_handler![
+            commands::initial_image,
             commands::list_devices,
             commands::inspect_image,
             commands::hash_image,
+            commands::write::start_write,
+            commands::write::cancel_write,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start urbformat");

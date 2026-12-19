@@ -4166,6 +4166,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "urbformat-core",
+ "urbformat-jobs",
  "urbformat-platform",
 ]
 

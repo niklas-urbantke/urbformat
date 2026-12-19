@@ -2,6 +2,8 @@
 //! Commands the web frontend can call. They only translate between the
 //! frontend and the core; no logic of their own lives here.
 
+pub mod write;
+
 use std::path::PathBuf;
 
 use urbformat_core::hash::{self, HashAlgorithm, HashResult};
@@ -10,7 +12,13 @@ use urbformat_core::progress::CancelToken;
 use urbformat_platform::Device;
 
 /// Errors cross the bridge as plain text.
-type CommandResult<T> = Result<T, String>;
+pub(crate) type CommandResult<T> = Result<T, String>;
+
+/// Image passed on the command line, e.g. via "Open with" in the file manager.
+#[tauri::command]
+pub fn initial_image() -> Option<PathBuf> {
+    std::env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_file())
+}
 
 #[tauri::command]
 pub fn list_devices(include_fixed: bool) -> CommandResult<Vec<Device>> {

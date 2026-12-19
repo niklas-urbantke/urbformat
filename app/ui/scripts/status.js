@@ -11,5 +11,14 @@ export function setStatus(text, isError = false) {
 
 /** Zeigt an, dass etwas läuft, dessen Dauer unbekannt ist. */
 export function setBusy(isBusy) {
-  progress.classList.toggle("progress--indeterminate", isBusy);
+  if (isBusy) {
+    progress.removeAttribute("value");
+  } else {
+    progress.value = 0;
+  }
+}
+
+/** Fortschritt zwischen 0 und 1. */
+export function setProgress(fraction) {
+  progress.value = Math.min(Math.max(fraction, 0), 1);
 }

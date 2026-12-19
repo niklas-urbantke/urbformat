@@ -9,9 +9,25 @@ const select = document.getElementById("device-select");
 const includeFixed = document.getElementById("include-fixed");
 const deviceCount = document.getElementById("device-count");
 
+let devicesByPath = new Map();
+
+/** Das ausgewählte Laufwerk oder null. */
+export function currentDevice() {
+  return devicesByPath.get(select.value) ?? null;
+}
+
+export function includeFixedDrives() {
+  return includeFixed.checked;
+}
+
+function notifySelection() {
+  document.dispatchEvent(new Event("selection-change"));
+}
+
 export async function refreshDevices() {
   try {
     const devices = await listDevices(includeFixed.checked);
+    devicesByPath = new Map(devices.map((device) => [device.path, device]));
     const options = devices.map((device) => new Option(deviceLabel(device), device.path));
     if (options.length === 0) {
       options.push(new Option("Keine Wechseldatenträger gefunden", ""));
@@ -19,14 +35,17 @@ export async function refreshDevices() {
     select.replaceChildren(...options);
     deviceCount.textContent = devices.length === 1 ? "1 Laufwerk gefunden" : `${devices.length} Laufwerke gefunden`;
   } catch (error) {
+    devicesByPath = new Map();
     select.replaceChildren(new Option("Laufwerksliste nicht verfügbar", ""));
     deviceCount.textContent = "";
     setStatus(String(error), true);
   }
+  notifySelection();
 }
 
 export function initDevices() {
   document.getElementById("refresh-button").addEventListener("click", refreshDevices);
   includeFixed.addEventListener("change", refreshDevices);
+  select.addEventListener("change", notifySelection);
   refreshDevices();
 }

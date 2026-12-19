@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Image-Auswahl, Erkennung und Prüfsummen.
 
-import { chooseImage, hashImage, inspectImage } from "./api.js";
+import { chooseImage, hashImage, initialImage, inspectImage } from "./api.js";
 import { describeImage, fileName, summarizeImage } from "./format.js";
 import { setBusy, setStatus } from "./status.js";
 
@@ -14,6 +14,12 @@ const hashPanel = document.getElementById("hash-panel");
 const hashResults = document.getElementById("hash-results");
 
 let imagePath = null;
+let imageInfo = null;
+
+/** Das gewählte Image als { path, info } oder null. */
+export function currentImage() {
+  return imagePath ? { path: imagePath, info: imageInfo } : null;
+}
 
 function fillDetails(list, rows) {
   list.replaceChildren(
@@ -29,13 +35,17 @@ function fillDetails(list, rows) {
 
 async function selectImage() {
   const path = await chooseImage();
-  if (!path) {
-    return;
+  if (path) {
+    await loadImage(path);
   }
+}
+
+async function loadImage(path) {
   hashPanel.hidden = true;
   try {
     const info = await inspectImage(path);
     imagePath = path;
+    imageInfo = info;
     imageOption.textContent = fileName(path);
     bootSelect.value = "image";
     summary.textContent = summarizeImage(info);
@@ -48,6 +58,7 @@ async function selectImage() {
   } catch (error) {
     setStatus(String(error), true);
   }
+  document.dispatchEvent(new Event("selection-change"));
 }
 
 async function computeHashes() {
@@ -70,7 +81,11 @@ async function computeHashes() {
   }
 }
 
-export function initImage() {
+export async function initImage() {
   document.getElementById("select-button").addEventListener("click", selectImage);
   hashButton.addEventListener("click", computeHashes);
+  const path = await initialImage();
+  if (path) {
+    await loadImage(path);
+  }
 }
