@@ -1,0 +1,128 @@
+# Baut ein Release, sobald ein Tag nach CalVer (vJAHR.MONAT.TAG) gepusht wird.
+# Die Dateien gehen direkt an das Release, es entstehen keine Actions-Artefakte
+# und keine Caches. Das Release bleibt Entwurf, bis alle drei Plattformen gebaut sind.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  draft:
+    name: Entwurf anlegen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Tag, Versionen und Notizen prüfen
+        run: python3 scripts/release.py check "$TAG"
+      - name: Entwurf anlegen
+        run: |
+          version="${TAG#v}"
+          gh release create "$TAG" --draft --verify-tag --title "urbformat $version" \
+            --notes-file "docs/releases/$version.md"
+
+  build:
+    name: Bauen (${{ matrix.name }})
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04, damit das AppImage auch auf älteren Systemen läuft (glibc).
+          - name: Linux
+            os: ubuntu-22.04
+            bundles: appimage,deb
+            target: ""
+          # MSI scheidet aus: WiX erlaubt höchstens 255 als erste Versionsstelle.
+          - name: Windows
+            os: windows-latest
+            bundles: nsis
+            target: ""
+          - name: macOS
+            os: macos-latest
+            bundles: dmg
+            target: universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Systembibliotheken für Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Oberfläche bündeln
+        working-directory: app/src-tauri
+        run: |
+          args=(--bundles "${{ matrix.bundles }}")
+          if [ -n "${{ matrix.target }}" ]; then args+=(--target "${{ matrix.target }}"); fi
+          npx --yes @tauri-apps/cli@2 build "${args[@]}"
+
+      - name: Kommandozeile bauen
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            cargo build --release --locked -p urbformat-cli --target aarch64-apple-darwin
+            cargo build --release --locked -p urbformat-cli --target x86_64-apple-darwin
+          else
+            cargo build --release --locked -p urbformat-cli
+          fi
+
+      - name: Dateien einsammeln
+        run: |
+          version="${TAG#v}"
+          mkdir dist
+          case "$RUNNER_OS" in
+            Linux)
+              cp target/release/bundle/appimage/*.AppImage "dist/urbformat-$version-linux-x86_64.AppImage"
+              cp target/release/bundle/deb/*.deb "dist/urbformat-$version-linux-amd64.deb"
+              tar -czf "dist/urbformat-cli-$version-linux-x86_64.tar.gz" -C target/release urbformat
+              ;;
+            Windows)
+              cp target/release/bundle/nsis/*-setup.exe "dist/urbformat-$version-windows-x64-setup.exe"
+              cp target/release/urbformat-gui.exe "dist/urbformat-$version-windows-x64-portable.exe"
+              7z a -tzip "dist/urbformat-cli-$version-windows-x64.zip" ./target/release/urbformat.exe
+              ;;
+            macOS)
+              cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "dist/urbformat-$version-macos-universal.dmg"
+              mkdir cli
+              lipo -create -output cli/urbformat target/aarch64-apple-darwin/release/urbformat target/x86_64-apple-darwin/release/urbformat
+              tar -czf "dist/urbformat-cli-$version-macos-universal.tar.gz" -C cli urbformat
+              ;;
+          esac
+          ls -la dist
+
+      - name: An das Release hängen
+        run: gh release upload "$TAG" dist/* --clobber
+
+  publish:
+    name: Veröffentlichen
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prüfsummen anhängen
+        run: |
+          mkdir files && cd files
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY"
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --clobber
+      - name: Entwurf veröffentlichen
+        run: gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
