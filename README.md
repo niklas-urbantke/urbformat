@@ -18,6 +18,9 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 - Schreiben im DD-Modus, auch aus gz, xz, bz2 und zstd, mit Prüfung nach dem Schreiben
 - ISO-Modus für Linux-ISOs: Partitionstabelle MBR oder GPT, FAT32, Dateien kopieren. Der Stick
   startet per UEFI und bei ISOs mit ISOLINUX 6 auch per BIOS, und er bleibt beschreibbar.
+- Windows-Installationssticks aus Windows-ISOs: NTFS, ohne install.wim zu teilen, Start
+  per BIOS und per UEFI (über UEFI:NTFS, auch mit Secure Boot). Auf Wunsch ohne Hardwareprüfung von
+  Windows 11, ohne Microsoft-Konto und mit lokalem Konto.
 - FreeDOS-Sticks für BIOS-Updates und Firmware-Werkzeuge, mit Tastaturlayout nach Sprache
 - Warnung vor UEFI-Bootloadern, die Secure Boot ablehnt (Sperrlisten DBX und SBAT)
 - Formatieren ohne Bootfähigkeit
@@ -27,8 +30,9 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 - Kein Start mit Root nötig: Rechte fragt das System über polkit ab
 
 Für Windows und macOS ist der Laufwerkszugriff geschrieben, aber noch nicht auf echter Hardware
-getestet. Es fehlen noch Windows-Installationssticks, weitere Dateisysteme, Persistenz und der
-BIOS-Start im ISO-Modus für ISOs, die nur GRUB nutzen. Den genauen Stand beschreibt [docs/STATUS.md](docs/STATUS.md),
+getestet. Windows-Sticks sind in einer virtuellen Maschine getestet, am echten Stick noch nicht.
+Es fehlen noch exFAT und ext, Persistenz und der BIOS-Start im ISO-Modus für ISOs, die nur GRUB
+nutzen. Den genauen Stand beschreibt [docs/STATUS.md](docs/STATUS.md),
 den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).
 
 ## Kommandozeile
@@ -54,6 +58,10 @@ urbformat write debian.iso /dev/sdX --mode iso --scheme gpt
 ```
 
 ```bash
+urbformat write Win11.iso /dev/sdX --win-skip-hardware-check --win-local-account Anna
+```
+
+```bash
 urbformat format /dev/sdX --label DATEN
 ```
 
@@ -72,7 +80,8 @@ urbformat backup /dev/sdX stick.img
 Vor dem Überschreiben fragt urbformat nach, Systemlaufwerke verweigert es. Feste Laufwerke und
 externe Festplatten sind nur mit `--include-fixed` erlaubt. Statt eines Laufwerks kann auch eine
 Datei als Ziel angegeben werden. `write` wählt den Modus selbst: ISOHybrid-Images und Disk-Images
-im DD-Modus, andere ISOs im ISO-Modus.
+im DD-Modus, andere ISOs im ISO-Modus. Im ISO-Modus kommen Windows-ISOs und ISOs mit Dateien über
+4 GB auf NTFS, alle anderen auf FAT32; `--fs` legt das Dateisystem fest.
 
 ## Bauen
 

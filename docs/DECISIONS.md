@@ -115,6 +115,32 @@ DBX von Microsoft und SBAT-Stand von shim liegen im Programm, es wird nichts nac
 werden alle .efi-Dateien eines ISOs. Rufus prüft zusätzlich die SVN von Windows-Bootmanagern und
 widerrufene Zertifikate, das fehlt noch und kommt mit den Windows-Sticks (Phase 3).
 
+### D-018: Eigener NTFS-Schreiber (2026-12-19)
+
+NTFS wird wie FAT32 selbst geschrieben, in einem Durchgang: Dateien liegen am Stück hintereinander,
+MFT, Indexe und Systemdateien folgen am Ende. Der Aufbau folgt mkntfs aus ntfs-3g, die festen
+Inhalte ($AttrDef, $UpCase, Sicherheitsbeschreibungen, kleine Indexwurzeln) stammen aus einem
+Volume, das mkntfs angelegt hat. libntfs-3g als Bibliothek scheidet aus, weil sie unter Windows und
+macOS schwer zu bauen ist und das Volume über ein eingehängtes Gerät erwartet. Geprüft wird mit dem
+ntfs-Crate als unabhängigem Leser, in den Tests zusätzlich mit ntfsresize, ntfscat und ntfssecaudit.
+Unterstützt sind 512-Byte-Sektoren, 4-KiB-Cluster und NTFS 3.1.
+
+### D-019: Windows-Sticks mit NTFS ohne Aufteilen von install.wim (2026-12-19)
+
+Windows-ISOs und ISOs mit Dateien über 4 GB kommen im ISO-Modus auf NTFS, alle anderen wie bisher
+auf FAT32. Hinter der NTFS-Partition liegt eine 1 MiB große FAT-Partition mit UEFI:NTFS aus Rufus
+(D-009), die per UEFI das NTFS-Volume startet, auch mit Secure Boot. Per BIOS lädt der NTFS-Bootcode
+aus ms-sys BOOTMGR, der MBR-Code von SYSLINUX startet dafür die erste Partition. install.wim wird
+nicht geteilt. Getestet mit einem Windows-11-ISO in QEMU per BIOS und per UEFI.
+
+### D-020: Windows-Anpassungen als autounattend.xml (2026-12-19)
+
+Wie bei Rufus: Hardwareprüfung von Windows 11 überspringen, Einrichtung ohne Microsoft-Konto,
+lokales Konto, Sprache und Region, keine Datenerfassung, keine automatische Geräteverschlüsselung.
+Die Auswahl landet als `autounattend.xml` im Wurzelverzeichnis des Sticks, eine Datei des ISOs wird
+ersetzt. Das lokale Konto entsteht ohne Passwort, Windows verlangt beim ersten Anmelden ein neues.
+In der Oberfläche fragt ein Dialog nach dem Klick auf Start, wie bei Rufus.
+
 ## Offen
 
 ### O-4: Windows To Go

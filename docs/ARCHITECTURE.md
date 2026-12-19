@@ -11,16 +11,19 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/image.rs        Image-Erkennung anhand der ersten Bytes
   src/source.rs       Image als Datenstrom, Entpacken, Fortschritt
   src/write.rs        DD-Schreiben und Verifizieren
-  src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen
+  src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen, UDF für Windows-ISOs
   src/partition.rs    MBR und GPT planen und schreiben
   src/bootcode.rs     Kleiner BIOS-Bootcode, der einen Hinweis ausgibt
-  src/filesystem/     Eigener FAT32-Schreiber, Lesen zum Prüfen (fatfs), Partitionsausschnitt
+  src/filesystem/     Eigene Schreiber für FAT32 und NTFS (ntfs/), Lesen zum Prüfen (fatfs,
+                      ntfs-Crate) hinter TreeReader, Partitionsausschnitt
   src/aligned.rs      Blockweise ausgerichteter Zugriff (rohe Laufwerke unter Windows und macOS)
   src/surface.rs      Blockprüfung und Kapazitätsprobe
   src/syslinux.rs     SYSLINUX auf FAT32 installieren (aus syslxmod.c und setadv.c übertragen)
   src/freedos.rs      FreeDOS-Dateien, CONFIG.SYS und AUTOEXEC.BAT, Bootcode aus ms-sys
   src/secureboot.rs   Authenticode-Hash, Prüfung gegen DBX und SBAT
-  assets/             Mitgelieferte Binärdateien (SYSLINUX, FreeDOS, Sperrlisten), Nachweis in THIRD_PARTY.md
+  src/windows/        Windows-Medien erkennen, NTFS-Bootcode, UEFI:NTFS, autounattend.xml
+  assets/             Mitgelieferte Binärdateien (SYSLINUX, FreeDOS, Sperrlisten, NTFS, UEFI:NTFS),
+                      Nachweis in THIRD_PARTY.md
   src/progress.rs     Fortschritt und Abbruch
 crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
   src/device.rs       Laufwerksmodell und Schutzregeln
@@ -32,7 +35,8 @@ crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
   src/unsupported.rs  Platzhalter für andere Systeme
 crates/jobs/        urbformat-jobs: komplette Abläufe für Kommandozeile und Oberfläche
                     (dd, iso, format, check, backup), Ziel öffnen, Synchronisieren,
-                    bios.rs entscheidet, ob und wie ein ISO per BIOS startet
+                    bios.rs entscheidet, ob und wie ein ISO per BIOS startet,
+                    iso.rs wählt FAT32 oder NTFS (Windows-ISOs, Dateien über 4 GB)
 crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
 app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
 app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/
@@ -47,7 +51,7 @@ scripts/            Regelprüfung und ihre Tests
   Eigene Styles benutzen nur semantische Tokens, die Regelprüfung erzwingt das.
 - Ebenenfolge `tokens, base, components, app`, festgelegt in `styles/layers.css`.
 - Je Bereich ein JavaScript-Modul: `devices.js`, `image.js`, `options.js`, `write.js`, `status.js`,
-  `window.js`. `api.js` kapselt Tauri.
+  `window.js`, `windows.js` (Dialog für die Windows-Anpassungen). `api.js` kapselt Tauri.
 - Getestet wird der Ablauf im Browser mit einem nachgebildeten `window.__TAURI__`, weil sich das
   WebKit-Fenster unter Wayland nicht fernsteuern lässt.
 
@@ -99,7 +103,7 @@ scripts/            Regelprüfung und ihre Tests
 | `partition` | MBR und GPT lesen und schreiben |
 | `fs` | Dateisysteme formatieren und Dateien hineinschreiben, je Dateisystem ein Untermodul |
 | `boot` | Bootcode und Bootloader installieren (Syslinux, GRUB, Grub4DOS, FreeDOS, UEFI) |
-| `windows` | WIM aufteilen oder anpassen, `autounattend.xml` erzeugen |
+| `windows` | Windows-Medien erkennen, Bootcode und UEFI:NTFS, `autounattend.xml` erzeugen |
 | `verify` | Prüfsummen, Bad-Blocks-Test, Kapazitätstest, Secure-Boot-Prüfung (DBX, SBAT) |
 | `backup` | Laufwerk als DD, VHD, VHDX oder ISO sichern |
 | `platform` | Laufwerke auflisten, Rechte, Sperren und Aushängen, Roh-I/O pro Betriebssystem |
@@ -122,9 +126,10 @@ Alle Bausteine müssen mit der GPLv3 vereinbar sein. Herkunft übernommener Date
 | Baustein | Zweck | Lizenz |
 |---|---|---|
 | GRUB, Syslinux, Grub4DOS, FreeDOS | Bootloader, werden als Binärdateien mitgeliefert | GPL |
-| wimlib | WIM lesen, aufteilen, anpassen | LGPLv3+ bzw. GPLv3+ |
-| libntfs-3g | NTFS ohne Einhängen schreiben | GPLv2+ |
+| wimlib | WIM lesen oder anpassen (nicht nötig, solange install.wim unverändert auf NTFS landet) | LGPLv3+ bzw. GPLv3+ |
+| ntfs-3g (mkntfs) | Vorlage für den eigenen NTFS-Schreiber, feste Inhalte der Systemdateien (D-018) | GPLv2+ |
+| ntfs-Crate | NTFS lesen, prüft den eigenen Schreiber | MIT oder Apache-2.0 |
 | libext2fs (e2fsprogs) | ext2/3/4 schreiben | LGPLv2 (Bibliothek) |
 | Rufus | Vorlage und Codequelle für Erkennung, Sonderfälle, Windows-Anpassungen, Secure-Boot-Prüfung, Übersetzungen | GPLv3 |
 | UEFI:NTFS | UEFI-Boot von NTFS-Laufwerken, wird als Binärdatei mitgeliefert | GPLv2+ |
-| eigene Implementierung | FAT/FAT32, exFAT, MBR/GPT, ISO 9660 lesen | GPLv3+ |
+| eigene Implementierung | FAT32, NTFS, exFAT, MBR/GPT, ISO 9660 und UDF lesen | GPLv3+ |
