@@ -28,6 +28,7 @@ const HINTS = {
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
   formatNtfs: "Das Laufwerk bekommt eine leere NTFS-Partition und ist nicht bootfähig. macOS liest NTFS nur.",
   formatExfat: "Das Laufwerk bekommt eine leere exFAT-Partition und ist nicht bootfähig. Windows, macOS und Linux lesen und schreiben exFAT.",
+  formatExt: "Das Laufwerk bekommt eine leere Linux-Partition und ist nicht bootfähig. Windows und macOS lesen sie ohne Zusatzprogramme nicht.",
   freedos:
     "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
 };
@@ -55,8 +56,16 @@ function isoTarget(image) {
   return image.boot && !image.boot.biosUnsupported ? "bios-uefi" : "uefi";
 }
 
-/** Bezeichnungen: FAT erlaubt 11 Großbuchstaben, exFAT 11 und NTFS 32 beliebige Zeichen. */
-const LABEL_LIMITS = { fat32: 11, exfat: 11, ntfs: 32 };
+/** Bezeichnungen: FAT erlaubt 11 Großbuchstaben, exFAT 11, NTFS 32 und ext 16 beliebige Zeichen. */
+const LABEL_LIMITS = { fat32: 11, exfat: 11, ntfs: 32, ext2: 16, ext3: 16, ext4: 16 };
+/** ext gibt es nur beim leeren Formatieren. */
+const EXT_FILE_SYSTEMS = ["ext2", "ext3", "ext4"];
+
+function setExtAllowed(allowed) {
+  for (const value of EXT_FILE_SYSTEMS) {
+    filesystemSelect.querySelector(`option[value="${value}"]`).disabled = !allowed;
+  }
+}
 
 function applyLabelLimit() {
   const fileSystem = filesystemSelect.value;
@@ -81,6 +90,7 @@ function applyFileSystem(image, isoMode) {
   ntfs.disabled = !isoMode;
   exfat.disabled = !isoMode;
   fat32.disabled = Boolean(isoMode && image?.boot?.requiresNtfs);
+  setExtAllowed(false);
   if (!isoMode) {
     filesystemSelect.value = "fat32";
   } else if (image?.boot) {
@@ -120,17 +130,25 @@ function applyMode() {
     }
     partitionSelect.disabled = freedos;
     labelInput.disabled = false;
-    // Leer formatieren geht mit FAT32, NTFS und exFAT, FreeDOS startet nur von FAT32.
+    // Leer formatieren geht mit FAT32, NTFS, exFAT und ext, FreeDOS startet nur von FAT32.
     filesystemSelect.querySelector('option[value="ntfs"]').disabled = freedos;
     filesystemSelect.querySelector('option[value="exfat"]').disabled = freedos;
     filesystemSelect.querySelector('option[value="fat32"]').disabled = false;
+    setExtAllowed(!freedos);
     if (freedos) {
       filesystemSelect.value = "fat32";
     }
     filesystemSelect.disabled = freedos;
     applyLabelLimit();
     targetSelect.value = freedos ? "bios" : "none";
-    const formatHints = { fat32: HINTS.format, ntfs: HINTS.formatNtfs, exfat: HINTS.formatExfat };
+    const formatHints = {
+      fat32: HINTS.format,
+      ntfs: HINTS.formatNtfs,
+      exfat: HINTS.formatExfat,
+      ext2: HINTS.formatExt,
+      ext3: HINTS.formatExt,
+      ext4: HINTS.formatExt,
+    };
     modeHint.textContent = freedos ? HINTS.freedos : formatHints[filesystemSelect.value];
     document.dispatchEvent(new Event("selection-change"));
     return;
