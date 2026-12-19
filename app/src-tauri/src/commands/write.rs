@@ -33,6 +33,8 @@ enum Mode {
     Freedos,
     /// Format and install the UEFI shell.
     UefiShell,
+    /// Format and install Grub4DOS.
+    Grub4Dos,
     /// Save the drive into the file given as image path.
     Backup,
 }
@@ -124,7 +126,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
         include_fixed: request.include_fixed,
     });
     let image = match (request.mode, request.image_path) {
-        (Mode::Format | Mode::Freedos | Mode::UefiShell, _) => PathBuf::new(),
+        (Mode::Format | Mode::Freedos | Mode::UefiShell | Mode::Grub4Dos, _) => PathBuf::new(),
         (_, Some(path)) => path,
         (Mode::Backup, None) => return Err("Es ist keine Zieldatei für die Sicherung gewählt.".into()),
         (_, None) => return Err("Es ist kein Image ausgewählt.".into()),
@@ -132,13 +134,13 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
     let cancel = CancelToken::new();
     *running = Some(cancel.clone());
     let job = match request.mode {
-        Mode::Format | Mode::Freedos | Mode::UefiShell => Job::Format(FormatJob {
+        Mode::Format | Mode::Freedos | Mode::UefiShell | Mode::Grub4Dos => Job::Format(FormatJob {
             target,
             scheme: request.scheme,
             label: request.label.unwrap_or_else(|| "USB".into()),
-            // FreeDOS und die Shell starten nur von FAT, die Auswahl gilt nur beim leeren Formatieren.
+            // FreeDOS und die Shell starten nur von FAT, Grub4DOS auch von NTFS.
             file_system: match request.mode {
-                Mode::Format => request.file_system.unwrap_or(FileSystem::Fat32),
+                Mode::Format | Mode::Grub4Dos => request.file_system.unwrap_or(FileSystem::Fat32),
                 _ => FileSystem::Fat32,
             },
             include_fixed: request.include_fixed,
@@ -152,6 +154,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
                         .map(str::to_string),
                 },
                 Mode::UefiShell => FormatBoot::UefiShell,
+                Mode::Grub4Dos => FormatBoot::Grub4Dos,
                 _ => FormatBoot::None,
             },
         }),

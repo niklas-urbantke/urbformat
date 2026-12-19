@@ -28,6 +28,7 @@ export default {
   "mode.format": "Nur formatieren",
   "mode.freedos": "FreeDOS installieren",
   "mode.uefishell": "UEFI-Shell installieren",
+  "mode.grub4dos": "Grub4DOS installieren",
   "mode.persistence": "Persistente Partition in GB (0: keine)",
 
   "partition.label": "Partitionsschema",
@@ -67,6 +68,7 @@ export default {
   "hint.formatExt": "Das Laufwerk bekommt eine leere Linux-Partition und ist nicht bootfähig. Windows und macOS lesen sie ohne Zusatzprogramme nicht.",
   "hint.freedos": "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
   "hint.uefishell": "Die UEFI-Shell 2.2 startet per UEFI auf PCs mit x64, ARM64 und 32-Bit-UEFI. Mit Secure Boot startet sie nicht, es muss dafür aus sein.",
+  "hint.grub4dos": "Grub4DOS 0.4.6a startet per BIOS und öffnet seine Kommandozeile, ein eigenes menu.lst im Hauptverzeichnis legt ein Menü an.",
   "hint.noBios": "Kein BIOS-Start: {reason}.",
   "hint.revoked": "Achtung: {names} ist für Secure Boot gesperrt. PCs mit aktuellen Secure-Boot-Updates starten den Stick nur mit ausgeschaltetem Secure Boot.",
 

@@ -28,6 +28,7 @@ export default {
   "mode.format": "Format only",
   "mode.freedos": "Install FreeDOS",
   "mode.uefishell": "Install the UEFI shell",
+  "mode.grub4dos": "Install Grub4DOS",
   "mode.persistence": "Persistent partition in GB (0: none)",
 
   "partition.label": "Partition scheme",
@@ -67,6 +68,7 @@ export default {
   "hint.formatExt": "The drive gets an empty Linux partition and is not bootable. Windows and macOS do not read it without extra software.",
   "hint.freedos": "FreeDOS only boots via BIOS, on newer PCs only with CSM turned on. The keyboard layout follows the system language.",
   "hint.uefishell": "The UEFI shell 2.2 boots via UEFI on PCs with x64, ARM64 and 32-bit UEFI. It does not start with Secure Boot, which has to be off.",
+  "hint.grub4dos": "Grub4DOS 0.4.6a boots via BIOS and opens its command line, a menu.lst of your own in the root directory adds a menu.",
   "hint.noBios": "No BIOS boot: {reason}.",
   "hint.revoked": "Warning: {names} is revoked for Secure Boot. PCs with current Secure Boot updates start the stick only with Secure Boot turned off.",
 

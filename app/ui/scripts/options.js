@@ -23,9 +23,13 @@ function hint(name) {
 }
 
 /** Startarten, die nur formatieren und Dateien mitbringen statt ein Image zu schreiben. */
-const BUNDLED = { freedos: { label: "FREEDOS", target: "bios" }, uefishell: { label: "UEFI_SHELL", target: "uefi" } };
+const BUNDLED = {
+  freedos: { label: "FREEDOS", target: "bios", fileSystems: ["fat32"], mbrOnly: true },
+  uefishell: { label: "UEFI_SHELL", target: "uefi", fileSystems: ["fat32"], mbrOnly: false },
+  grub4dos: { label: "GRUB4DOS", target: "bios", fileSystems: ["fat32", "ntfs"], mbrOnly: true },
+};
 
-/** Formatieren statt ein Image zu schreiben: Startart „Nicht bootfähig“, FreeDOS oder UEFI-Shell. */
+/** Formatieren statt ein Image zu schreiben: Startart „Nicht bootfähig“ oder eine aus BUNDLED. */
 function formatOnly() {
   return bootSelect.value === "none" || bootSelect.value in BUNDLED;
 }
@@ -112,26 +116,26 @@ function biosReason(reason) {
 
 function applyMode() {
   if (formatOnly()) {
-    const freedos = bootSelect.value === "freedos";
     const bundled = BUNDLED[bootSelect.value];
     persistenceField.hidden = true;
     modeSelect.disabled = true;
     modeSelect.value = bundled ? bootSelect.value : "format";
-    // DOS kennt keine GPT, die UEFI-Shell startet mit beiden Schemata.
-    if (freedos) {
+    // DOS kennt keine GPT, der Lader von Grub4DOS liegt, wo GPT seine Tabelle hat.
+    if (bundled?.mbrOnly) {
       partitionSelect.value = "mbr";
     }
-    partitionSelect.disabled = freedos;
+    partitionSelect.disabled = Boolean(bundled?.mbrOnly);
     labelInput.disabled = false;
-    // Leer formatieren geht mit FAT32, NTFS, exFAT und ext, FreeDOS und die Shell starten nur von FAT32.
-    filesystemSelect.querySelector('option[value="ntfs"]').disabled = Boolean(bundled);
-    filesystemSelect.querySelector('option[value="exfat"]').disabled = Boolean(bundled);
-    filesystemSelect.querySelector('option[value="fat32"]').disabled = false;
-    setExtAllowed(!bundled);
-    if (bundled) {
-      filesystemSelect.value = "fat32";
+    // Leer formatieren geht mit allem außer UDF, die Startarten bringen ihre eigene Auswahl mit.
+    for (const option of filesystemSelect.options) {
+      if (option.value !== "udf") {
+        option.disabled = Boolean(bundled) && !bundled.fileSystems.includes(option.value);
+      }
     }
-    filesystemSelect.disabled = Boolean(bundled);
+    if (bundled && !bundled.fileSystems.includes(filesystemSelect.value)) {
+      filesystemSelect.value = bundled.fileSystems[0];
+    }
+    filesystemSelect.disabled = Boolean(bundled) && bundled.fileSystems.length < 2;
     applyLabelLimit();
     targetSelect.value = bundled ? bundled.target : "none";
     const formatHints = {
