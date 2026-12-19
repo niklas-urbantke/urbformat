@@ -15,6 +15,7 @@ pub mod image;
 pub mod iso9660;
 pub mod partition;
 pub mod progress;
+pub mod secureboot;
 pub mod source;
 pub mod surface;
 pub mod syslinux;
