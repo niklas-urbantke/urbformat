@@ -57,8 +57,8 @@ pub struct Fat32Writer<'a, D: Write + Seek> {
     volume_id: u32,
     hidden_sectors: u32,
     time: DosTime,
-    /// Boot loader code for the boot sector (e.g. SYSLINUX), see `set_boot_code`.
-    boot_code: Option<[u8; 512]>,
+    /// Boot loader code laid over the first three sectors, see `set_boot_record`.
+    boot_record: Vec<(usize, Vec<u8>)>,
 }
 
 impl<'a, D: Write + Seek> Fat32Writer<'a, D> {
@@ -82,7 +82,7 @@ impl<'a, D: Write + Seek> Fat32Writer<'a, D> {
             volume_id: u32::from_le_bytes(uuid::Uuid::new_v4().as_bytes()[..4].try_into().unwrap_or_default()),
             hidden_sectors,
             time: DosTime::now(),
-            boot_code: None,
+            boot_record: Vec::new(),
         };
         let root = writer.allocate(1)?;
         let mut root_directory = Directory { cluster: root, entries: Vec::new(), short_names: HashSet::new(), long_names: HashSet::new() };
@@ -170,22 +170,20 @@ impl<'a, D: Write + Seek> Fat32Writer<'a, D> {
         let reserved = vec![0u8; (u64::from(self.geometry.reserved_sectors) * sector) as usize];
         self.disk.seek(SeekFrom::Start(0))?;
         self.disk.write_all(&reserved)?;
-        let mut boot = self.geometry.boot_sector(self.volume_id, &self.label, self.hidden_sectors);
-        if let Some(code) = &self.boot_code {
-            boot[crate::syslinux::BOOT_HEAD].copy_from_slice(&code[crate::syslinux::BOOT_HEAD]);
-            boot[crate::syslinux::BOOT_CODE].copy_from_slice(&code[crate::syslinux::BOOT_CODE]);
-        }
+        let boot = self.geometry.boot_sector(self.volume_id, &self.label, self.hidden_sectors);
         let free = self.geometry.clusters + 2 - self.next_free;
         let info = self.geometry.fs_info(free, self.next_free);
         let mut signature = vec![0u8; sector as usize];
         signature[510] = 0x55;
         signature[511] = 0xaa;
         // Bootsektor, FSInfo und dritter Sektor, dazu die Sicherungskopie ab Sektor 6.
+        let mut record = [boot, info, signature].concat();
+        for (offset, data) in &self.boot_record {
+            record[*offset..*offset + data.len()].copy_from_slice(data);
+        }
         for base in [0, 6] {
-            for (index, data) in [&boot, &info, &signature].into_iter().enumerate() {
-                self.disk.seek(SeekFrom::Start((base + index as u64) * sector))?;
-                self.disk.write_all(data)?;
-            }
+            self.disk.seek(SeekFrom::Start(base * sector))?;
+            self.disk.write_all(&record)?;
         }
         self.disk.flush()?;
         Ok(())
@@ -223,10 +221,17 @@ impl<D: Write + Seek> TreeWriter for Fat32Writer<'_, D> {
 }
 
 impl<D: Write + Seek> Fat32Writer<'_, D> {
-    /// Replaces jump, OEM name and code of the boot sector with those of
-    /// `sector`, keeping the file system parameters. Used for SYSLINUX.
-    pub fn set_boot_code(&mut self, sector: [u8; 512]) {
-        self.boot_code = Some(sector);
+    /// Lays boot loader code over the first three sectors (boot sector,
+    /// FSInfo, third sector), as (byte offset, data) pairs. The caller keeps
+    /// the file system parameters free. Used for SYSLINUX and FreeDOS, both
+    /// expect 512-byte sectors.
+    pub fn set_boot_record(&mut self, patches: Vec<(usize, Vec<u8>)>) -> Result<()> {
+        let size = 3 * self.geometry.bytes_per_sector as usize;
+        if self.geometry.bytes_per_sector != 512 || patches.iter().any(|(offset, data)| offset + data.len() > size) {
+            return Err(Error::Unsupported("boot code needs a drive with 512-byte sectors".into()));
+        }
+        self.boot_record = patches;
+        Ok(())
     }
 
     /// Overwrites data of a file written before, at its byte offset inside

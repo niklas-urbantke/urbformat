@@ -51,8 +51,8 @@ const ADV_MAGIC3: u32 = 0xdd28_bf64;
 
 /// Range of the FAT32 boot sector that belongs to the boot loader: jump and
 /// OEM name, then everything after the BIOS parameter block.
-pub const BOOT_HEAD: std::ops::Range<usize> = 0..11;
-pub const BOOT_CODE: std::ops::Range<usize> = 90..510;
+const BOOT_HEAD: std::ops::Range<usize> = 0..11;
+const BOOT_CODE: std::ops::Range<usize> = 90..510;
 
 fn get16(data: &[u8], offset: usize) -> usize {
     u16::from_le_bytes([data[offset], data[offset + 1]]) as usize
@@ -216,7 +216,8 @@ pub fn install_on<D: Write + Seek>(fs: &mut Fat32Writer<'_, D>) -> Result<()> {
     )?;
     let installation = install(offset / SECTOR as u64)?;
     fs.rewrite(offset, &installation.ldlinux_sys)?;
-    fs.set_boot_code(installation.boot_sector);
+    let sector = installation.boot_sector;
+    fs.set_boot_record(vec![(BOOT_HEAD.start, sector[BOOT_HEAD].to_vec()), (BOOT_CODE.start, sector[BOOT_CODE].to_vec())])?;
     fs.write_file(&["ldlinux.c32".to_string()], LDLINUX_C32.len() as u64, &mut |out| Ok(out.write_all(LDLINUX_C32)?))
 }
 
