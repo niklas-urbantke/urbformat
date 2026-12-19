@@ -5,6 +5,7 @@
 //! handled as plain `Read`/`Write`/`Seek` objects, so every function can be
 //! tested against ordinary files.
 
+pub mod aligned;
 pub mod bootcode;
 pub mod error;
 pub mod filesystem;
