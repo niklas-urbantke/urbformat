@@ -20,6 +20,7 @@ pub mod secureboot;
 pub mod source;
 pub mod surface;
 pub mod syslinux;
+pub mod uefi_shell;
 pub mod vhd;
 pub mod windows;
 pub mod write;
