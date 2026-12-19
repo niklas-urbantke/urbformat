@@ -188,6 +188,9 @@ enum FormatFileSystem {
     Fat32,
     Ntfs,
     Exfat,
+    Ext2,
+    Ext3,
+    Ext4,
 }
 
 impl From<FormatFileSystem> for urbformat_jobs::FileSystem {
@@ -196,6 +199,9 @@ impl From<FormatFileSystem> for urbformat_jobs::FileSystem {
             FormatFileSystem::Fat32 => urbformat_jobs::FileSystem::Fat32,
             FormatFileSystem::Ntfs => urbformat_jobs::FileSystem::Ntfs,
             FormatFileSystem::Exfat => urbformat_jobs::FileSystem::Exfat,
+            FormatFileSystem::Ext2 => urbformat_jobs::FileSystem::Ext2,
+            FormatFileSystem::Ext3 => urbformat_jobs::FileSystem::Ext3,
+            FormatFileSystem::Ext4 => urbformat_jobs::FileSystem::Ext4,
         }
     }
 }

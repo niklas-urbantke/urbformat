@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{
-    ExfatReader, ExfatWriter, FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, format_ext3, is_ext, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
+    ExfatReader, ExfatWriter, FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, ExtVersion, format_ext, is_ext, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
 };
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
@@ -168,7 +168,7 @@ fn partition_specs(file_system: FileSystem, label: &str, persistence: Option<(Pe
                 size: Some(windows::UEFI_NTFS_IMAGE.len() as u64),
                 name: windows::UEFI_NTFS_LABEL.to_string(),
             },
-        ],
+        ],        FileSystem::Ext2 | FileSystem::Ext3 | FileSystem::Ext4 => unreachable!("run_iso refuses ext"),
     }
 }
 
@@ -219,6 +219,9 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let mut iso = IsoReader::open(BufReader::new(File::open(&job.image)?))?;
     let tree = iso.tree()?;
     let file_system = job.file_system.unwrap_or_else(|| choose_file_system(&tree));
+    if file_system.ext_version().is_some() {
+        return Err(JobError::Refused(format!("ISO mode copies onto FAT32, NTFS or exFAT, not onto {file_system}")));
+    }
     if file_system == FileSystem::Fat32 {
         if let Some(big) = tree.entries.iter().find(|e| !e.is_dir && e.size > FAT32_MAX_FILE_SIZE) {
             return Err(JobError::Refused(format!("{} is larger than 4 GB and does not fit on FAT32, use NTFS", big.path_string())));
@@ -319,7 +322,8 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
             if let Some((kind, _)) = persistence {
                 let placement = layout.partitions[1].1;
                 let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
-                format_ext3(&mut slice, placement.size, kind.label(), &kind.files())?;
+                // ext3 wie bei Rufus, das kennt jedes Live-System.
+                format_ext(&mut slice, placement.size, kind.label(), ExtVersion::Ext3, &kind.files())?;
             }
         }
         FileSystem::Ntfs => {
@@ -345,6 +349,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
             }
             write_uefi_ntfs(&mut device, layout.partitions[1].1)?;
         }
+        FileSystem::Ext2 | FileSystem::Ext3 | FileSystem::Ext4 => unreachable!("run_iso refuses ext"),
     }
     device.flush()?;
     drop(device);
@@ -387,6 +392,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 }
                 verify_uefi_ntfs(&mut device, layout.partitions[1].1)?;
             }
+            FileSystem::Ext2 | FileSystem::Ext3 | FileSystem::Ext4 => unreachable!("run_iso refuses ext"),
         }
     }
 

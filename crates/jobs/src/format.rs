@@ -89,6 +89,10 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
             FileSystem::Exfat => {
                 ExfatWriter::new(slice, placement.size, sector_size as u32, &label, placement.offset / sector_size)?.finish()?;
             }
+            FileSystem::Ext2 | FileSystem::Ext3 | FileSystem::Ext4 => {
+                let version = job.file_system.ext_version().expect("ext file system");
+                urbformat_core::filesystem::format_ext(&mut slice, placement.size, &label, version, &[])?;
+            }
         }
         device.flush()?;
     }
@@ -172,5 +176,27 @@ mod tests {
         let names = reader.list(&[]).unwrap();
         assert!(names.iter().any(|name| name == "$MFT"));
         assert!(names.iter().all(|name| name.starts_with('$') || name == "."), "{names:?}");
+    }
+
+    #[test]
+    fn creates_an_ext4_volume() {
+        let out = tempfile::NamedTempFile::new().unwrap();
+        let job = FormatJob {
+            target: Target::File(out.path().into()),
+            scheme: PartitionScheme::Mbr,
+            label: "Linux Daten".into(),
+            file_system: FileSystem::Ext4,
+            include_fixed: false,
+            file_size: Some(64 * 1024 * 1024),
+            boot: FormatBoot::None,
+        };
+        assert_eq!(run_format(&job, &CancelToken::new(), &mut |_| {}).unwrap(), "Linux Daten");
+        let mut disk = std::fs::File::open(out.path()).unwrap();
+        // MBR-Typ 0x83 für Linux
+        let mut mbr = [0u8; 512];
+        std::io::Read::read_exact(&mut disk, &mut mbr).unwrap();
+        assert_eq!(mbr[446 + 4], 0x83);
+        let mut slice = PartitionSlice::new(&mut disk, 1024 * 1024, 63 * 1024 * 1024).unwrap();
+        assert!(urbformat_core::filesystem::is_ext(&mut slice).unwrap());
     }
 }
