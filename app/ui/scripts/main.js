@@ -4,11 +4,13 @@
 import { initDevices } from "./devices.js";
 import { loadIconSprite } from "./icons.js";
 import { initImage } from "./image.js";
+import { initOptions } from "./options.js";
 import { initWindow } from "./window.js";
 import { initWrite } from "./write.js";
 
 initWindow();
 loadIconSprite();
 initDevices();
+initOptions();
 initImage();
 initWrite();

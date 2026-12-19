@@ -52,13 +52,14 @@ async function loadImage(path) {
     summary.title = describeImage(info).map(([term, value]) => `${term}: ${value}`).join("\n");
     summary.hidden = false;
     // Wie Rufus: die Bezeichnung des Images als Vorschlag übernehmen.
-    labelInput.value = info.kind.Iso ? info.kind.Iso.volume_label : "";
+    // Vorschlag im Rahmen dessen, was FAT erlaubt: höchstens 11 Großbuchstaben.
+    labelInput.value = info.kind.Iso ? info.kind.Iso.volume_label.toUpperCase().slice(0, 11).trim() : "";
     hashButton.disabled = false;
     setStatus("Bereit");
   } catch (error) {
     setStatus(String(error), true);
   }
-  document.dispatchEvent(new Event("selection-change"));
+  document.dispatchEvent(new Event("image-change"));
 }
 
 async function computeHashes() {

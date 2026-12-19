@@ -6,10 +6,11 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
+use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
-use urbformat_jobs::{DdJob, JobProgress, Target};
+use urbformat_jobs::{DdJob, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -21,23 +22,56 @@ pub struct WriteState {
     running: Mutex<Option<CancelToken>>,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Dd,
+    Iso,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteRequest {
+    device_path: PathBuf,
+    image_path: PathBuf,
+    verify: bool,
+    include_fixed: bool,
+    mode: Mode,
+    scheme: PartitionScheme,
+    label: Option<String>,
+}
+
 #[derive(Clone, Serialize)]
 struct Finished {
     ok: bool,
     cancelled: bool,
     written: u64,
     message: String,
+    /// Hinweis trotz Erfolg, z. B. wenn das ISO keinen UEFI-Bootloader hat.
+    warning: Option<String>,
+}
+
+enum Job {
+    Dd(DdJob),
+    Iso(IsoJob),
+}
+
+impl Job {
+    fn run(&self, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> urbformat_jobs::Result<(u64, Option<String>)> {
+        match self {
+            Job::Dd(job) => urbformat_jobs::run_dd(job, cancel, on_progress).map(|written| (written, None)),
+            Job::Iso(job) => {
+                let report = urbformat_jobs::run_iso(job, cancel, on_progress)?;
+                let warning = (!report.uefi_bootable)
+                    .then(|| "Das ISO enthält keinen UEFI-Bootloader, der Stick startet vermutlich nicht.".to_string());
+                Ok((report.written, warning))
+            }
+        }
+    }
 }
 
 #[tauri::command]
-pub fn start_write(
-    app: AppHandle,
-    state: State<'_, WriteState>,
-    device_path: PathBuf,
-    image_path: PathBuf,
-    verify: bool,
-    include_fixed: bool,
-) -> CommandResult<()> {
+pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteRequest) -> CommandResult<()> {
     let mut running = state.running.lock().map_err(|e| e.to_string())?;
     if running.is_some() {
         return Err("Es läuft bereits ein Schreibvorgang.".into());
@@ -45,16 +79,34 @@ pub fn start_write(
     let device = urbformat_platform::list_devices()
         .map_err(|e| e.to_string())?
         .into_iter()
-        .find(|d| d.path == device_path)
-        .ok_or_else(|| format!("Das Laufwerk {} ist nicht mehr vorhanden.", device_path.display()))?;
+        .find(|d| d.path == request.device_path)
+        .ok_or_else(|| format!("Das Laufwerk {} ist nicht mehr vorhanden.", request.device_path.display()))?;
 
     let cancel = CancelToken::new();
     *running = Some(cancel.clone());
-    let job = DdJob { image: image_path, target: Target::Device(device), verify, include_fixed, force: false };
+    let target = Target::Device(device);
+    let job = match request.mode {
+        Mode::Dd => Job::Dd(DdJob {
+            image: request.image_path,
+            target,
+            verify: request.verify,
+            include_fixed: request.include_fixed,
+            force: false,
+        }),
+        Mode::Iso => Job::Iso(IsoJob {
+            image: request.image_path,
+            target,
+            scheme: request.scheme,
+            label: request.label,
+            verify: request.verify,
+            include_fixed: request.include_fixed,
+            file_size: None,
+        }),
+    };
 
     std::thread::spawn(move || {
         let mut last_emit: Option<(Instant, JobProgress)> = None;
-        let result = urbformat_jobs::run_dd(&job, &cancel, &mut |progress| {
+        let result = job.run(&cancel, &mut |progress| {
             // Phasenwechsel immer melden, innerhalb einer Phase gedrosselt.
             let due = last_emit.is_none_or(|(time, last)| last.phase != progress.phase || time.elapsed() >= PROGRESS_INTERVAL);
             if due {
@@ -63,8 +115,14 @@ pub fn start_write(
             }
         });
         let finished = match result {
-            Ok(written) => Finished { ok: true, cancelled: false, written, message: String::new() },
-            Err(error) => Finished { ok: false, cancelled: error.is_cancelled(), written: 0, message: error.to_string() },
+            Ok((written, warning)) => Finished { ok: true, cancelled: false, written, message: String::new(), warning },
+            Err(error) => Finished {
+                ok: false,
+                cancelled: error.is_cancelled(),
+                written: 0,
+                message: error.to_string(),
+                warning: None,
+            },
         };
         if let Ok(mut running) = app.state::<WriteState>().running.lock() {
             running.take();

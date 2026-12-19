@@ -5,6 +5,7 @@ import { cancelWrite, closeWindow, onWriteFinished, onWriteProgress, startWrite 
 import { currentDevice, includeFixedDrives, refreshDevices } from "./devices.js";
 import { deviceLabel, formatSize } from "./format.js";
 import { currentImage } from "./image.js";
+import { currentOptions } from "./options.js";
 import { setBusy, setProgress, setStatus } from "./status.js";
 
 const startButton = document.getElementById("start-button");
@@ -16,7 +17,9 @@ const confirmText = document.getElementById("confirm-text");
 
 const PHASE_LABELS = {
   preparing: "Vorbereiten",
+  formatting: "Partitionieren und formatieren",
   writing: "Schreiben",
+  reading: "Lesen",
   syncing: "Daten werden auf das Laufwerk übertragen",
   verifying: "Prüfen",
 };
@@ -24,15 +27,8 @@ const PHASE_LABELS = {
 let running = false;
 let speed = { phase: null, time: 0, done: 0, bytesPerSecond: 0 };
 
-/** Images, die im DD-Modus einen bootfähigen Stick ergeben. */
-function suitsDdMode(info) {
-  const kind = info.kind;
-  return Boolean((kind.Iso && kind.Iso.hybrid) || kind.Disk || kind.Compressed);
-}
-
 function updateStartButton() {
-  const image = currentImage();
-  startButton.disabled = running || !currentDevice() || !image || !suitsDdMode(image.info);
+  startButton.disabled = running || !currentDevice() || !currentImage() || !currentOptions();
 }
 
 function setRunning(isRunning) {
@@ -60,7 +56,8 @@ function askForConfirmation(device) {
 async function start() {
   const device = currentDevice();
   const image = currentImage();
-  if (!device || !image || !(await askForConfirmation(device))) {
+  const options = currentOptions();
+  if (!device || !image || !options || !(await askForConfirmation(device))) {
     return;
   }
   setRunning(true);
@@ -68,7 +65,13 @@ async function start() {
   setBusy(true);
   setStatus(PHASE_LABELS.preparing);
   try {
-    await startWrite(device.path, image.path, verifyCheck.checked, includeFixedDrives());
+    await startWrite({
+      devicePath: device.path,
+      imagePath: image.path,
+      verify: verifyCheck.checked,
+      includeFixed: includeFixedDrives(),
+      ...options,
+    });
   } catch (error) {
     setRunning(false);
     setBusy(false);
@@ -111,7 +114,8 @@ function showFinished(result) {
   setRunning(false);
   if (result.ok) {
     setProgress(1);
-    setStatus(`Fertig: ${formatSize(result.written)} geschrieben`);
+    const warning = result.warning ? ` ${result.warning}` : "";
+    setStatus(`Fertig: ${formatSize(result.written)} geschrieben.${warning}`, Boolean(result.warning));
   } else if (result.cancelled) {
     setBusy(false);
     setStatus("Abgebrochen. Das Laufwerk ist unvollständig beschrieben.", true);

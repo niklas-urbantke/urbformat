@@ -47,8 +47,9 @@ export function toggleMaximizeWindow() {
   return getCurrentWindow().toggleMaximize();
 }
 
-export function startWrite(devicePath, imagePath, verify, includeFixed) {
-  return invoke("start_write", { devicePath, imagePath, verify, includeFixed });
+/** request: { devicePath, imagePath, verify, includeFixed, mode, scheme, label } */
+export function startWrite(request) {
+  return invoke("start_write", { request });
 }
 
 export function cancelWrite() {
