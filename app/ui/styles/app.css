@@ -286,6 +286,11 @@
   }
 }
 
+/* Größe der persistenten Partition: wenige Ziffern */
+.app .persistence-input {
+  inline-size: 8rem;
+}
+
 /* Anzahl der Durchgänge neben „Auf defekte Blöcke prüfen“ */
 .app .passes-select {
   inline-size: auto;

@@ -12,6 +12,9 @@ const filesystemSelect = document.getElementById("filesystem-select");
 const modeHint = document.getElementById("mode-hint");
 const badBlocksCheck = document.getElementById("badblocks-check");
 const badBlocksPasses = document.getElementById("badblocks-passes");
+const persistenceField = document.getElementById("persistence-field");
+const persistenceInput = document.getElementById("persistence-input");
+const GIB = 1024 ** 3;
 
 const HINTS = {
   none: "Bitte zuerst ein Image auswählen.",
@@ -20,6 +23,7 @@ const HINTS = {
   windows: "Windows-Medium: NTFS, install.wim bleibt ganz. UEFI startet über UEFI:NTFS, auch mit Secure Boot.",
   ntfs: "Auf NTFS startet der Stick per UEFI über UEFI:NTFS.",
   exfat: "Auf exFAT startet der Stick nur per UEFI, über UEFI:NTFS.",
+  persistence: "Änderungen im Live-System bleiben auf einer ext3-Partition erhalten.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
   formatNtfs: "Das Laufwerk bekommt eine leere NTFS-Partition und ist nicht bootfähig. macOS liest NTFS nur.",
@@ -107,6 +111,7 @@ function biosReason(reason) {
 function applyMode() {
   if (formatOnly()) {
     const freedos = bootSelect.value === "freedos";
+    persistenceField.hidden = true;
     modeSelect.disabled = true;
     modeSelect.value = freedos ? "freedos" : "format";
     // DOS kennt keine GPT.
@@ -144,6 +149,12 @@ function applyMode() {
   }
   if (isoMode && filesystemSelect.value === "exfat") {
     modeHint.textContent = `${HINTS.iso} ${HINTS.exfat}`;
+  }
+  // Persistenz wie bei Rufus nur für Ubuntu- und Debian-Live-ISOs auf FAT32.
+  const persistence = isoMode && Boolean(image.boot?.persistence) && filesystemSelect.value === "fat32";
+  persistenceField.hidden = !persistence;
+  if (persistence && persistenceSize() > 0) {
+    modeHint.textContent += ` ${HINTS.persistence}`;
   }
   if (isoMode && image.boot?.biosUnsupported) {
     modeHint.textContent += ` Kein BIOS-Start: ${biosReason(image.boot.biosUnsupported)}.`;
@@ -215,6 +226,11 @@ function onBootChange() {
   }
 }
 
+/** Größe der persistenten Partition in Bytes, 0 ohne. */
+function persistenceSize() {
+  return persistenceField.hidden ? 0 : Math.max(0, Math.floor(Number(persistenceInput.value) || 0)) * GIB;
+}
+
 /** Durchgänge der Blockprüfung vor dem Schreiben, 0 ohne Prüfung. */
 function badBlockPasses() {
   return badBlocksCheck.checked ? Number(badBlocksPasses.value) : 0;
@@ -241,6 +257,7 @@ export function currentOptions() {
     scheme: partitionSelect.value,
     label: labelInput.value.trim() || null,
     fileSystem: modeSelect.value === "iso" ? filesystemSelect.value : null,
+    persistence: persistenceSize() || null,
     badBlockPasses: badBlockPasses(),
   };
 }
@@ -254,6 +271,7 @@ export function initOptions() {
   // FAT kennt nur Großbuchstaben in der Bezeichnung.
   labelInput.addEventListener("input", applyLabelLimit);
   filesystemSelect.addEventListener("change", onFileSystemChange);
+  persistenceInput.addEventListener("input", applyMode);
   document.addEventListener("image-change", onImageChange);
   applyMode();
 }

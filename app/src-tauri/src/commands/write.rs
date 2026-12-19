@@ -50,6 +50,9 @@ pub struct WriteRequest {
     /// Choices for Windows Setup on Windows media.
     #[serde(default)]
     windows: WindowsOptions,
+    /// Size of the persistence partition in bytes for Linux live systems.
+    #[serde(default)]
+    persistence: Option<u64>,
     /// Bad block check before writing: number of passes, 0 for none.
     #[serde(default)]
     bad_block_passes: u32,
@@ -159,6 +162,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
             include_fixed: request.include_fixed,
             file_size: None,
             windows: request.windows,
+            persistence: request.persistence,
         }),
     };
 

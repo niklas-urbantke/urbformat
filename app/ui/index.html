@@ -76,6 +76,11 @@
           </select>
         </div>
 
+        <div id="persistence-field" class="field" hidden>
+          <label class="label" for="persistence-input">Persistente Partition in GB (0: keine)</label>
+          <input id="persistence-input" class="input persistence-input" type="number" min="0" max="2048" step="1" value="0">
+        </div>
+
         <div class="columns">
           <div class="field">
             <label class="label" for="partition-select">Partitionsschema</label>
