@@ -11,6 +11,8 @@ __pycache__/
 # Testabbilder und lokale Arbeitsdateien
 *.iso
 *.img
+# Mitgelieferte Bootabbilder gehören ins Repo.
+!crates/core/assets/**/*.img
 /scratch/
 
 # Editor und Betriebssystem
