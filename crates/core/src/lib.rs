@@ -15,6 +15,7 @@ pub mod iso9660;
 pub mod partition;
 pub mod progress;
 pub mod source;
+pub mod surface;
 pub mod write;
 
 pub use error::{Error, Result};
