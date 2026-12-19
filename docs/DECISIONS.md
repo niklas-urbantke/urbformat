@@ -94,6 +94,27 @@ FAT32 wird selbst geschrieben, zusammenhängend und in einem Durchgang. Die Bibl
 für „.“ und „..“ lange Dateinamen an, was fsck.fat als Fehler meldet. fatfs dient nur noch als
 unabhängiger Leser zum Prüfen.
 
+### D-015: BIOS-Start im ISO-Modus über SYSLINUX 6.04-pre1 (2026-12-19)
+
+urbformat liefert SYSLINUX 6.04-pre1 mit, wie Rufus. Startet ein ISO per ISOLINUX 6, bekommt der
+Stick SYSLINUX und eine `/syslinux.cfg`, die auf die ISOLINUX-Konfiguration weiterleitet. Die
+Module des ISOs (menu.c32 und andere) passen dann zur mitgelieferten ldlinux.c32. ISOs mit anderer
+ISOLINUX-Version oder nur mit GRUB starten im ISO-Modus nur per UEFI, der Grund wird angezeigt.
+Rufus lädt in diesen Fällen passende Dateien nach. Das fehlt noch.
+
+### D-016: FreeDOS-Dateien aus Rufus, Bootcode aus ms-sys (2026-12-19)
+
+Kernel, COMMAND.COM und die Dateien für Tastatur und Codepage kommen in der Fassung aus Rufus
+(FreeDOS 1.4, Kernel mit FORCELBA). Der FAT32-Bootcode für FreeDOS stammt aus ms-sys. FreeDOS
+gibt es nur mit MBR, weil DOS keine GPT kennt. Das Tastaturlayout folgt der Sprache, mitgeliefert
+sind nur die Layouts aus KEYBOARD.SYS (westeuropäische Sprachen), wie bei Rufus der Standardfall.
+
+### D-017: Secure-Boot-Prüfung mit mitgelieferten Sperrlisten (2026-12-19)
+
+DBX von Microsoft und SBAT-Stand von shim liegen im Programm, es wird nichts nachgeladen. Geprüft
+werden alle .efi-Dateien eines ISOs. Rufus prüft zusätzlich die SVN von Windows-Bootmanagern und
+widerrufene Zertifikate, das fehlt noch und kommt mit den Windows-Sticks (Phase 3).
+
 ## Offen
 
 ### O-4: Windows To Go

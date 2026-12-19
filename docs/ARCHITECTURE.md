@@ -17,6 +17,10 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/filesystem/     Eigener FAT32-Schreiber, Lesen zum Prüfen (fatfs), Partitionsausschnitt
   src/aligned.rs      Blockweise ausgerichteter Zugriff (rohe Laufwerke unter Windows und macOS)
   src/surface.rs      Blockprüfung und Kapazitätsprobe
+  src/syslinux.rs     SYSLINUX auf FAT32 installieren (aus syslxmod.c und setadv.c übertragen)
+  src/freedos.rs      FreeDOS-Dateien, CONFIG.SYS und AUTOEXEC.BAT, Bootcode aus ms-sys
+  src/secureboot.rs   Authenticode-Hash, Prüfung gegen DBX und SBAT
+  assets/             Mitgelieferte Binärdateien (SYSLINUX, FreeDOS, Sperrlisten), Nachweis in THIRD_PARTY.md
   src/progress.rs     Fortschritt und Abbruch
 crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
   src/device.rs       Laufwerksmodell und Schutzregeln
@@ -27,12 +31,13 @@ crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
   src/fd_passing.rs   Dateideskriptor über einen Socket empfangen (authopen)
   src/unsupported.rs  Platzhalter für andere Systeme
 crates/jobs/        urbformat-jobs: komplette Abläufe für Kommandozeile und Oberfläche
-                    (dd, iso, format, check, backup), Ziel öffnen, Synchronisieren
+                    (dd, iso, format, check, backup), Ziel öffnen, Synchronisieren,
+                    bios.rs entscheidet, ob und wie ein ISO per BIOS startet
 crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
 app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
 app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/
 app/ui/vendor/      Unverändert übernommene Fremddateien (urbDesign)
-tests/boot/         Test-ISO bauen und Images in QEMU starten (BIOS und UEFI)
+tests/boot/         Test-ISO bauen und Images in QEMU starten (BIOS, UEFI, FreeDOS)
 scripts/            Regelprüfung und ihre Tests
 ```
 
