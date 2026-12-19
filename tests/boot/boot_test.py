@@ -11,7 +11,9 @@ Usage:
     boot_test.py boot IMAGE [--bios] [--uefi]
                                          boot IMAGE as USB stick, default: both
 
-Needs (Arch package names): xorriso, syslinux, systemd, mtools, qemu-system-x86, edk2-ovmf.
+Needs xorriso, syslinux, systemd-boot, mtools, qemu-system-x86 and OVMF
+(Arch: syslinux, systemd, edk2-ovmf; Ubuntu: isolinux, syslinux-common,
+systemd-boot-efi, ovmf).
 Linux only, this is a developer tool and not part of the CI.
 """
 
@@ -29,10 +31,20 @@ BIOS_MARKER = "ISOLINUX"
 UEFI_MARKER = "URBFORMAT_UEFI_OK"
 VOLUME_LABEL = "URBTEST"
 
-SYSLINUX_DIR = Path("/usr/lib/syslinux/bios")
-SYSTEMD_BOOT = Path("/usr/lib/systemd/boot/efi/systemd-bootx64.efi")
-OVMF_CODE = Path("/usr/share/edk2/x64/OVMF_CODE.4m.fd")
-OVMF_VARS = Path("/usr/share/edk2/x64/OVMF_VARS.4m.fd")
+def find(*candidates):
+    """Erster vorhandener Pfad: Arch und Debian/Ubuntu legen die Dateien verschieden ab."""
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return Path(candidate)
+    return Path(candidates[0])
+
+
+ISOLINUX_BIN = find("/usr/lib/syslinux/bios/isolinux.bin", "/usr/lib/ISOLINUX/isolinux.bin")
+LDLINUX_C32 = find("/usr/lib/syslinux/bios/ldlinux.c32", "/usr/lib/syslinux/modules/bios/ldlinux.c32")
+ISOHYBRID_MBR = find("/usr/lib/syslinux/bios/isohdpfx.bin", "/usr/lib/ISOLINUX/isohdpfx.bin")
+SYSTEMD_BOOT = find("/usr/lib/systemd/boot/efi/systemd-bootx64.efi")
+OVMF_CODE = find("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/OVMF/OVMF_CODE_4M.fd")
+OVMF_VARS = find("/usr/share/edk2/x64/OVMF_VARS.4m.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd")
 
 ISOLINUX_CONFIG = """SERIAL 0 115200
 PROMPT 1
@@ -74,15 +86,15 @@ def make_iso(output):
     with tempfile.TemporaryDirectory() as temp:
         tree = Path(temp) / "tree"
         (tree / "isolinux").mkdir(parents=True)
-        for name in ["isolinux.bin", "ldlinux.c32"]:
-            shutil.copy(SYSLINUX_DIR / name, tree / "isolinux" / name)
+        for source in [ISOLINUX_BIN, LDLINUX_C32]:
+            shutil.copy(source, tree / "isolinux" / source.name)
         (tree / "isolinux/isolinux.cfg").write_text(ISOLINUX_CONFIG)
         add_uefi_files(tree)
         make_efi_image(tree, tree / "efiboot.img")
         (tree / "README.TXT").write_text("urbformat boot test image\n")
         run([
             "xorriso", "-as", "mkisofs", "-quiet", "-o", str(output), "-V", VOLUME_LABEL, "-J", "-R",
-            "-isohybrid-mbr", str(SYSLINUX_DIR / "isohdpfx.bin"),
+            "-isohybrid-mbr", str(ISOHYBRID_MBR),
             "-b", "isolinux/isolinux.bin", "-c", "isolinux/boot.cat",
             "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table",
             "-eltorito-alt-boot", "-e", "efiboot.img", "-no-emul-boot", "-isohybrid-gpt-basdat",

@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Schreibt auf echte Laufwerke unter Windows und macOS: eine angehängte VHD
+# bzw. eine RAM-Disk. Läuft nur auf Anforderung (gh workflow run drive-tests.yml),
+# weil er länger dauert als die normale CI.
+name: Drive tests
+
+on:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-image:
+    name: Build test ISO
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y xorriso isolinux syslinux-common systemd-boot-efi mtools
+      - name: Build hybrid test ISO
+        run: python3 tests/boot/boot_test.py make-iso urbtest.iso
+      - uses: actions/upload-artifact@v5
+        with:
+          name: test-iso
+          path: urbtest.iso
+          retention-days: 1
+
+  windows:
+    name: Windows (VHD)
+    needs: test-image
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v5
+        with:
+          name: test-iso
+      - name: Build command line tool
+        run: cargo build -p urbformat-cli
+      - name: Create and attach a virtual disk
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "stick.vhd"
+          "create vdisk file=`"$vhd`" maximum=256 type=fixed`nattach vdisk" | Out-File -Encoding ascii diskpart.txt
+          diskpart /s diskpart.txt
+          $number = (Get-DiskImage -ImagePath $vhd | Get-Disk).Number
+          "DRIVE=\\.\PhysicalDrive$number" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: List drives
+        run: target\debug\urbformat.exe list --all
+      - name: ISO mode with verification
+        run: target\debug\urbformat.exe write urbtest.iso $env:DRIVE --mode iso --scheme gpt --include-fixed --yes --verify
+      - name: Read back
+        run: target\debug\urbformat.exe backup $env:DRIVE head.img --length 64M
+      - name: DD mode with verification
+        run: target\debug\urbformat.exe write urbtest.iso $env:DRIVE --mode dd --include-fixed --yes --verify
+      - name: Refuse the system drive
+        shell: pwsh
+        run: |
+          target\debug\urbformat.exe write urbtest.iso \\.\PhysicalDrive0 --mode dd --yes
+          if ($LASTEXITCODE -eq 0) { throw "writing to the system drive was not refused" }
+          exit 0
+
+  macos:
+    name: macOS (RAM disk)
+    needs: test-image
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v5
+        with:
+          name: test-iso
+      - name: Build command line tool
+        run: cargo build -p urbformat-cli
+      - name: Attach a RAM disk
+        run: |
+          disk=$(hdiutil attach -nomount ram://262144 | awk '{print $1}')
+          echo "DRIVE=$disk" >> "$GITHUB_ENV"
+      - name: List drives
+        run: target/debug/urbformat list --all
+      - name: ISO mode with verification
+        run: sudo target/debug/urbformat write urbtest.iso "$DRIVE" --mode iso --include-fixed --yes --verify
+      - name: Check the result with diskutil
+        run: diskutil list "$DRIVE"
+      - name: Read back
+        run: sudo target/debug/urbformat backup "$DRIVE" head.img --length 64M
+      - name: DD mode with verification
+        run: sudo target/debug/urbformat write urbtest.iso "$DRIVE" --mode dd --include-fixed --yes --verify
