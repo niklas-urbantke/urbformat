@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 
 use dirent::{ATTR_ARCHIVE, ATTR_DIRECTORY, ATTR_VOLUME_ID, DosTime, short_entry};
+pub use dirent::{ATTR_HIDDEN, ATTR_READ_ONLY, ATTR_SYSTEM};
 use geometry::{FAT_COUNT, Geometry, ROOT_CLUSTER};
 
 use super::{PartitionSlice, TreeWriter, fat32_file_name as fat_file_name};
@@ -56,6 +57,8 @@ pub struct Fat32Writer<'a, D: Write + Seek> {
     volume_id: u32,
     hidden_sectors: u32,
     time: DosTime,
+    /// Boot loader code for the boot sector (e.g. SYSLINUX), see `set_boot_code`.
+    boot_code: Option<[u8; 512]>,
 }
 
 impl<'a, D: Write + Seek> Fat32Writer<'a, D> {
@@ -79,6 +82,7 @@ impl<'a, D: Write + Seek> Fat32Writer<'a, D> {
             volume_id: u32::from_le_bytes(uuid::Uuid::new_v4().as_bytes()[..4].try_into().unwrap_or_default()),
             hidden_sectors,
             time: DosTime::now(),
+            boot_code: None,
         };
         let root = writer.allocate(1)?;
         let mut root_directory = Directory { cluster: root, entries: Vec::new(), short_names: HashSet::new(), long_names: HashSet::new() };
@@ -166,7 +170,11 @@ impl<'a, D: Write + Seek> Fat32Writer<'a, D> {
         let reserved = vec![0u8; (u64::from(self.geometry.reserved_sectors) * sector) as usize];
         self.disk.seek(SeekFrom::Start(0))?;
         self.disk.write_all(&reserved)?;
-        let boot = self.geometry.boot_sector(self.volume_id, &self.label, self.hidden_sectors);
+        let mut boot = self.geometry.boot_sector(self.volume_id, &self.label, self.hidden_sectors);
+        if let Some(code) = &self.boot_code {
+            boot[crate::syslinux::BOOT_HEAD].copy_from_slice(&code[crate::syslinux::BOOT_HEAD]);
+            boot[crate::syslinux::BOOT_CODE].copy_from_slice(&code[crate::syslinux::BOOT_CODE]);
+        }
         let free = self.geometry.clusters + 2 - self.next_free;
         let info = self.geometry.fs_info(free, self.next_free);
         let mut signature = vec![0u8; sector as usize];
@@ -210,14 +218,43 @@ impl<D: Write + Seek> TreeWriter for Fat32Writer<'_, D> {
     }
 
     fn write_file(&mut self, path: &[String], size: u64, fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()> {
+        self.write_file_with_attributes(path, size, ATTR_ARCHIVE, fill).map(|_| ())
+    }
+}
+
+impl<D: Write + Seek> Fat32Writer<'_, D> {
+    /// Replaces jump, OEM name and code of the boot sector with those of
+    /// `sector`, keeping the file system parameters. Used for SYSLINUX.
+    pub fn set_boot_code(&mut self, sector: [u8; 512]) {
+        self.boot_code = Some(sector);
+    }
+
+    /// Overwrites data of a file written before, at its byte offset inside
+    /// the file system. SYSLINUX needs this: ldlinux.sys has to contain its
+    /// own position, which is only known once the file has a place.
+    pub fn rewrite(&mut self, offset: u64, data: &[u8]) -> Result<()> {
+        self.disk.seek(SeekFrom::Start(offset))?;
+        self.disk.write_all(data)?;
+        Ok(())
+    }
+
+    /// Like `write_file`, with explicit attributes. Returns the byte offset
+    /// of the file inside the file system; files are always contiguous.
+    pub fn write_file_with_attributes(
+        &mut self,
+        path: &[String],
+        size: u64,
+        attributes: u8,
+        fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>,
+    ) -> Result<u64> {
         if size > MAX_FILE_SIZE {
             return Err(Error::Unsupported(format!("{} is larger than 4 GB and does not fit on FAT32", path.join("/"))));
         }
         let clusters = self.clusters_for(size);
         let first = if clusters == 0 { 0 } else { self.allocate(clusters)? };
-        self.add_entry(path, ATTR_ARCHIVE, first, size as u32)?;
+        self.add_entry(path, attributes, first, size as u32)?;
         if clusters == 0 {
-            return Ok(());
+            return Ok(0);
         }
         self.disk.seek(SeekFrom::Start(self.geometry.cluster_offset(first)))?;
         let mut limited = LimitedWriter { inner: BufWriter::with_capacity(WRITE_BUFFER, &mut self.disk), remaining: size };
@@ -226,7 +263,7 @@ impl<D: Write + Seek> TreeWriter for Fat32Writer<'_, D> {
         if limited.remaining != 0 {
             return Err(Error::FileSystem(format!("{} is shorter than announced", path.join("/"))));
         }
-        Ok(())
+        Ok(self.geometry.cluster_offset(first))
     }
 }
 

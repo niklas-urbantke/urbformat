@@ -75,8 +75,17 @@ pub struct Layout {
     pub disk_size: u64,
     pub sector_size: u64,
     pub partitions: Vec<(PartitionSpec, Placement)>,
-    /// Shown by the MBR code when a PC tries to boot the drive via BIOS.
-    pub boot_message: &'static str,
+    pub mbr_code: MbrCode,
+}
+
+/// What the MBR does when a PC boots the drive via BIOS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MbrCode {
+    /// Print a message and stop, for drives without BIOS boot loader.
+    Message(&'static str),
+    /// Boot the first partition with this code (440 bytes). With GPT the
+    /// partition is marked "legacy BIOS bootable" for it.
+    BootLoader(&'static [u8; 440]),
 }
 
 impl Layout {
@@ -107,7 +116,7 @@ impl Layout {
             partitions.push((spec.clone(), Placement { offset, size }));
             offset += size;
         }
-        Ok(Self { scheme, disk_size, sector_size, partitions, boot_message: crate::bootcode::UEFI_ONLY_DRIVE })
+        Ok(Self { scheme, disk_size, sector_size, partitions, mbr_code: MbrCode::Message(crate::bootcode::UEFI_ONLY_DRIVE) })
     }
 
     /// Clears old partition tables and file system signatures at both ends,
@@ -130,7 +139,7 @@ impl Layout {
     }
 
     fn write_mbr<W: Write + Seek>(&self, disk: &mut W) -> Result<()> {
-        let mut mbr = boot_code_sector(self.boot_message);
+        let mut mbr = boot_code_sector(self.mbr_code);
         mbr[440..444].copy_from_slice(&Uuid::new_v4().as_bytes()[..4]);
         for (index, (spec, placement)) in self.partitions.iter().enumerate().take(4) {
             let start = placement.offset / self.sector_size;
@@ -156,6 +165,10 @@ impl Layout {
             entry[16..32].copy_from_slice(&Uuid::new_v4().to_bytes_le());
             entry[32..40].copy_from_slice(&(placement.offset / sector).to_le_bytes());
             entry[40..48].copy_from_slice(&((placement.offset + placement.size) / sector - 1).to_le_bytes());
+            if index == 0 && matches!(self.mbr_code, MbrCode::BootLoader(_)) {
+                // Attribut-Bit 2 „legacy BIOS bootable“: danach sucht gptmbr.bin.
+                entry[48..56].copy_from_slice(&4u64.to_le_bytes());
+            }
             for (i, unit) in spec.name.encode_utf16().take(36).enumerate() {
                 entry[56 + i * 2..58 + i * 2].copy_from_slice(&unit.to_le_bytes());
             }
@@ -186,7 +199,7 @@ impl Layout {
 
         // Schutz-MBR: eine Partition vom Typ 0xEE über das ganze Laufwerk, damit
         // ältere Werkzeuge das Laufwerk nicht für leer halten.
-        let mut mbr = boot_code_sector(self.boot_message);
+        let mut mbr = boot_code_sector(self.mbr_code);
         mbr[446..462].copy_from_slice(&mbr_entry(0, 0xee, 1, last_lba.min(u64::from(u32::MAX))));
         mbr[510] = 0x55;
         mbr[511] = 0xaa;
@@ -200,12 +213,16 @@ impl Layout {
     }
 }
 
-/// MBR whose code tells BIOS users why the drive does not boot. Boot loaders
-/// with BIOS support replace it.
-fn boot_code_sector(message: &str) -> [u8; 512] {
+/// First sector with the boot code, partition entries come later.
+fn boot_code_sector(code: MbrCode) -> [u8; 512] {
     let mut mbr = [0u8; 512];
-    let code = crate::bootcode::bios_message(0, message);
-    mbr[..code.len()].copy_from_slice(&code);
+    match code {
+        MbrCode::Message(message) => {
+            let code = crate::bootcode::bios_message(0, message);
+            mbr[..code.len()].copy_from_slice(&code);
+        }
+        MbrCode::BootLoader(code) => mbr[..440].copy_from_slice(code),
+    }
     mbr
 }
 

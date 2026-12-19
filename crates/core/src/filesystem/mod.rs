@@ -8,7 +8,7 @@ mod fat_reader;
 mod slice;
 
 pub use fat_reader::FatReader;
-pub use fat32::{Fat32Writer, MAX_FILE_SIZE as FAT32_MAX_FILE_SIZE, fat_label};
+pub use fat32::{ATTR_HIDDEN, ATTR_READ_ONLY, ATTR_SYSTEM, Fat32Writer, MAX_FILE_SIZE as FAT32_MAX_FILE_SIZE, fat_label};
 pub use slice::PartitionSlice;
 
 use std::io::Write;
