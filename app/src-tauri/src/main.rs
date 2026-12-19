@@ -12,6 +12,7 @@ fn main() {
             commands::initial_image,
             commands::list_devices,
             commands::inspect_image,
+            commands::iso_boot_support,
             commands::hash_image,
             commands::write::start_write,
             commands::write::cancel_write,

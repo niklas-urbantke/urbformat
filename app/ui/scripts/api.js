@@ -19,6 +19,11 @@ export function inspectImage(path) {
   return invoke("inspect_image", { path });
 }
 
+/** { uefi, biosUnsupported }: wie ein Stick im ISO-Modus startet. */
+export function isoBootSupport(path) {
+  return invoke("iso_boot_support", { path });
+}
+
 export function hashImage(path) {
   return invoke("hash_image", { path });
 }

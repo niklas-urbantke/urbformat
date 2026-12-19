@@ -16,7 +16,7 @@ const badBlocksPasses = document.getElementById("badblocks-passes");
 const HINTS = {
   none: "Bitte zuerst ein Image auswählen.",
   dd: "Im DD-Modus wird das Image unverändert geschrieben, Formatierungsoptionen entfallen.",
-  iso: "Der Stick startet per UEFI. Der BIOS-Start im ISO-Modus folgt in einer späteren Version.",
+  iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
 };
@@ -39,6 +39,22 @@ function modesFor(info) {
   return [];
 }
 
+/** Zielsystem im ISO-Modus: BIOS kommt dazu, wenn das ISO per ISOLINUX 6 startet. */
+function isoTarget(image) {
+  return image.boot && !image.boot.biosUnsupported ? "bios-uefi" : "uefi";
+}
+
+/** Die Gründe kommen aus dem Kern auf Englisch, die häufigen gibt es übersetzt. */
+function biosReason(reason) {
+  if (reason.startsWith("the ISO does not boot via ISOLINUX")) {
+    return "Das ISO startet nicht über ISOLINUX";
+  }
+  if (reason.startsWith("the ISO uses ISOLINUX")) {
+    return "Das ISO nutzt eine andere ISOLINUX-Version als urbformat";
+  }
+  return reason;
+}
+
 function applyMode() {
   if (formatOnly()) {
     modeSelect.disabled = true;
@@ -58,8 +74,11 @@ function applyMode() {
   partitionSelect.disabled = !isoMode;
   labelInput.disabled = !isoMode;
   filesystemSelect.disabled = !isoMode;
-  targetSelect.value = isoMode ? "uefi" : "image";
+  targetSelect.value = isoMode ? isoTarget(image) : "image";
   modeHint.textContent = !image ? HINTS.none : HINTS[mode ?? "unsupported"];
+  if (isoMode && image.boot?.biosUnsupported) {
+    modeHint.textContent += ` Kein BIOS-Start: ${biosReason(image.boot.biosUnsupported)}.`;
+  }
   document.dispatchEvent(new Event("selection-change"));
 }
 

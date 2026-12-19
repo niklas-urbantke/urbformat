@@ -31,6 +31,16 @@ pub fn inspect_image(path: PathBuf) -> CommandResult<ImageInfo> {
     image::inspect(&path).map_err(|e| e.to_string())
 }
 
+/// How the stick boots in ISO mode (BIOS and/or UEFI). Reads the ISO's
+/// directory tree, so it runs off the UI thread.
+#[tauri::command]
+pub async fn iso_boot_support(path: PathBuf) -> CommandResult<urbformat_jobs::IsoBootSupport> {
+    tauri::async_runtime::spawn_blocking(move || urbformat_jobs::iso_boot_support(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 /// Hashing a large ISO takes a while, so it runs off the UI thread.
 #[tauri::command]
 pub async fn hash_image(path: PathBuf) -> CommandResult<Vec<HashResult>> {

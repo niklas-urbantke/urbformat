@@ -68,8 +68,12 @@ impl Job {
             Job::Dd(job) => urbformat_jobs::run_dd(job, cancel, on_progress).map(|written| (written, None)),
             Job::Iso(job) => {
                 let report = urbformat_jobs::run_iso(job, cancel, on_progress)?;
-                let warning = (!report.uefi_bootable)
-                    .then(|| "Das ISO enthält keinen UEFI-Bootloader, der Stick startet vermutlich nicht.".to_string());
+                // Ohne UEFI-Bootloader startet der Stick nur per BIOS, und auch das nur mit ISOLINUX.
+                let warning = match (report.uefi_bootable, report.bios_unsupported.is_some()) {
+                    (true, _) => None,
+                    (false, false) => Some("Das ISO enthält keinen UEFI-Bootloader, der Stick startet nur per BIOS.".to_string()),
+                    (false, true) => Some("Das ISO enthält keinen UEFI-Bootloader, der Stick startet vermutlich nicht.".to_string()),
+                };
                 Ok((report.written, warning))
             }
             Job::Format(job) => urbformat_jobs::run_format(job, cancel, on_progress).map(|_| (0, None)),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Image-Auswahl, Erkennung und Prüfsummen.
 
-import { chooseImage, hashImage, initialImage, inspectImage } from "./api.js";
+import { chooseImage, hashImage, initialImage, inspectImage, isoBootSupport } from "./api.js";
 import { describeImage, fileName, summarizeImage } from "./format.js";
 import { setBusy, setStatus } from "./status.js";
 
@@ -15,10 +15,14 @@ const hashResults = document.getElementById("hash-results");
 
 let imagePath = null;
 let imageInfo = null;
+let bootSupport = null;
 
-/** Das gewählte Image als { path, info } oder null. */
+/**
+ * Das gewählte Image als { path, info, boot } oder null. boot beschreibt bei
+ * ISOs den Start im ISO-Modus ({ uefi, biosUnsupported }), sonst null.
+ */
 export function currentImage() {
-  return imagePath ? { path: imagePath, info: imageInfo } : null;
+  return imagePath ? { path: imagePath, info: imageInfo, boot: bootSupport } : null;
 }
 
 function fillDetails(list, rows) {
@@ -44,8 +48,11 @@ async function loadImage(path) {
   hashPanel.hidden = true;
   try {
     const info = await inspectImage(path);
+    // Fehler beim Blick in den Verzeichnisbaum sind kein Grund, das Image abzulehnen.
+    const boot = info.kind.Iso ? await isoBootSupport(path).catch(() => null) : null;
     imagePath = path;
     imageInfo = info;
+    bootSupport = boot;
     imageOption.textContent = fileName(path);
     // Eine neue Auswahl bedeutet immer: dieses Image schreiben.
     bootSelect.value = "image";
