@@ -5,7 +5,7 @@
 
 mod exfat;
 mod exfat_reader;
-mod ext3;
+mod ext;
 mod fat32;
 mod fat_reader;
 mod limited;
@@ -15,7 +15,7 @@ mod slice;
 
 pub use exfat::{ExfatWriter, exfat_label};
 pub use exfat_reader::ExfatReader;
-pub use ext3::{ext_label, format_ext3, is_ext};
+pub use ext::{ExtVersion, ext_label, format_ext, is_ext};
 pub use fat_reader::FatReader;
 pub use ntfs::NtfsWriter;
 pub use ntfs_reader::NtfsReader;

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Creates an ext3 file system with a few small files in the root, as Linux
-//! live systems need it for persistence (Ubuntu: label casper-rw, Debian:
-//! label persistence with persistence.conf). Layout and defaults follow
-//! mke2fs from e2fsprogs; the structures are described in the kernel
-//! documentation (Documentation/filesystems/ext4/).
+//! Creates an ext2, ext3 or ext4 file system, optionally with a few small
+//! files in the root, as Linux live systems need it for persistence (Ubuntu:
+//! label casper-rw, Debian: label persistence with persistence.conf) and as
+//! formatting offers it. Layout and defaults follow mke2fs from e2fsprogs;
+//! the structures are described in the kernel documentation
+//! (Documentation/filesystems/ext4/).
 //!
-//! Inode tables are zeroed as ext3 has no lazy initialisation; at one inode
-//! per 16 KiB this is about 1.6 % of the partition.
+//! ext4 gets the feature flags of mke2fs except metadata checksums, 64bit
+//! and uninitialised groups. Its few inodes keep block maps instead of
+//! extents, which ext4 allows; files written later use extents.
+//!
+//! Inode tables are zeroed because there is no lazy initialisation without
+//! group checksums; at one inode per 16 KiB this is about 1.6 % of the
+//! partition.
 
 mod layout;
 
@@ -32,8 +38,37 @@ const COMPAT_HAS_JOURNAL: u32 = 0x4;
 const COMPAT_EXT_ATTR: u32 = 0x8;
 const COMPAT_DIR_INDEX: u32 = 0x20;
 const INCOMPAT_FILETYPE: u32 = 0x2;
+const INCOMPAT_EXTENTS: u32 = 0x40;
+const INCOMPAT_FLEX_BG: u32 = 0x200;
 const RO_COMPAT_SPARSE_SUPER: u32 = 0x1;
 const RO_COMPAT_LARGE_FILE: u32 = 0x2;
+const RO_COMPAT_HUGE_FILE: u32 = 0x8;
+const RO_COMPAT_DIR_NLINK: u32 = 0x20;
+const RO_COMPAT_EXTRA_ISIZE: u32 = 0x40;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtVersion {
+    Ext2,
+    Ext3,
+    Ext4,
+}
+
+impl ExtVersion {
+    fn has_journal(self) -> bool {
+        self != ExtVersion::Ext2
+    }
+
+    /// Compatible, incompatible and read-only compatible feature flags.
+    fn features(self) -> (u32, u32, u32) {
+        let compat = COMPAT_EXT_ATTR | COMPAT_DIR_INDEX | if self.has_journal() { COMPAT_HAS_JOURNAL } else { 0 };
+        let incompat = INCOMPAT_FILETYPE | if self == ExtVersion::Ext4 { INCOMPAT_EXTENTS | INCOMPAT_FLEX_BG } else { 0 };
+        let mut ro_compat = RO_COMPAT_SPARSE_SUPER | RO_COMPAT_LARGE_FILE;
+        if self == ExtVersion::Ext4 {
+            ro_compat |= RO_COMPAT_HUGE_FILE | RO_COMPAT_DIR_NLINK | RO_COMPAT_EXTRA_ISIZE;
+        }
+        (compat, incompat, ro_compat)
+    }
+}
 
 const MODE_DIRECTORY: u16 = 0o040000;
 const MODE_FILE: u16 = 0o100000;
@@ -67,7 +102,7 @@ struct Allocator {
 impl Allocator {
     fn take(&mut self) -> Result<u64> {
         if self.next >= self.end {
-            return Err(Error::FileSystem("the first block group of the ext3 partition is full".into()));
+            return Err(Error::FileSystem("the first block group of the ext partition is full".into()));
         }
         self.next += 1;
         Ok(self.next - 1)
@@ -191,9 +226,9 @@ fn set_bit(bitmap: &mut [u8], bit: u64) {
 
 /// Writes the file system onto `disk` from position 0. Files are given as
 /// (name, contents) and land in the root directory, each at most one block.
-pub fn format_ext3<D: Write + Seek>(disk: &mut D, size: u64, label: &str, files: &[(&str, &[u8])]) -> Result<()> {
+pub fn format_ext<D: Write + Seek>(disk: &mut D, size: u64, label: &str, version: ExtVersion, files: &[(&str, &[u8])]) -> Result<()> {
     if files.iter().any(|(name, data)| data.len() as u64 > BLOCK_SIZE || name.is_empty() || name.len() > 255 || name.contains('/')) {
-        return Err(Error::Unsupported("ext3: only small files in the root directory are supported".into()));
+        return Err(Error::Unsupported("ext: only small files in the root directory are supported".into()));
     }
     let layout = Layout::compute(size)?;
     let first = layout.groups[0];
@@ -233,12 +268,17 @@ pub fn format_ext3<D: Write + Seek>(disk: &mut D, size: u64, label: &str, files:
     inodes.push((ROOT_INODE, inode(&directory(root_block, 3, 0o755), time)));
     inodes.push((LOST_FOUND_INODE, inode(&directory(lost_found_block, 2, 0o700), time)));
 
-    let journal_count = journal_blocks(layout.blocks);
-    let (journal_pointers, journal_data, journal_used) = map_journal(&mut allocator, journal_count, &mut blocks)?;
-    blocks.push(Block { number: journal_data[0], data: journal_superblock(journal_count, &uuid) });
-    let journal_size = journal_count * BLOCK_SIZE;
-    let journal_spec = InodeSpec { mode: MODE_FILE | 0o600, links: 1, size: journal_size, blocks: journal_used, pointers: journal_pointers };
-    inodes.push((JOURNAL_INODE, inode(&journal_spec, time)));
+    let mut journal_pointers = [0u32; 15];
+    let mut journal_size = 0;
+    if version.has_journal() {
+        let journal_count = journal_blocks(layout.blocks);
+        let (pointers, journal_data, journal_used) = map_journal(&mut allocator, journal_count, &mut blocks)?;
+        blocks.push(Block { number: journal_data[0], data: journal_superblock(journal_count, &uuid) });
+        journal_pointers = pointers;
+        journal_size = journal_count * BLOCK_SIZE;
+        let journal_spec = InodeSpec { mode: MODE_FILE | 0o600, links: 1, size: journal_size, blocks: journal_used, pointers };
+        inodes.push((JOURNAL_INODE, inode(&journal_spec, time)));
+    }
     let data_used = allocator.next - first.data_start;
 
     // Bitmaps und Gruppendeskriptoren
@@ -296,10 +336,13 @@ pub fn format_ext3<D: Write + Seek>(disk: &mut D, size: u64, label: &str, files:
         put(64, time);
         put(76, 1);
         put(84, LOST_FOUND_INODE);
-        put(92, COMPAT_HAS_JOURNAL | COMPAT_EXT_ATTR | COMPAT_DIR_INDEX);
-        put(96, INCOMPAT_FILETYPE);
-        put(100, RO_COMPAT_SPARSE_SUPER | RO_COMPAT_LARGE_FILE);
-        put(224, JOURNAL_INODE);
+        let (compat, incompat, ro_compat) = version.features();
+        put(92, compat);
+        put(96, incompat);
+        put(100, ro_compat);
+        if version.has_journal() {
+            put(224, JOURNAL_INODE);
+        }
         put(256, 0x000c);
         put(264, time);
         sb[54..56].copy_from_slice(&u16::MAX.to_le_bytes());
@@ -312,14 +355,21 @@ pub fn format_ext3<D: Write + Seek>(disk: &mut D, size: u64, label: &str, files:
         let name = ext_label(label);
         sb[120..120 + name.len()].copy_from_slice(name.as_bytes());
         sb[236..252].copy_from_slice(&uuid::Uuid::new_v4().as_bytes()[..]);
+        // s_def_hash_version: half_md4 für dir_index
         sb[252] = 1;
-        sb[253] = 1;
-        // Sicherung der Blockzeiger des Journals, wie mke2fs sie anlegt.
-        for (index, pointer) in journal_pointers.iter().enumerate() {
-            sb[268 + index * 4..272 + index * 4].copy_from_slice(&pointer.to_le_bytes());
+        if version.has_journal() {
+            // Sicherung der Blockzeiger des Journals, wie mke2fs sie anlegt.
+            sb[253] = 1;
+            for (index, pointer) in journal_pointers.iter().enumerate() {
+                sb[268 + index * 4..272 + index * 4].copy_from_slice(&pointer.to_le_bytes());
+            }
+            sb[328..332].copy_from_slice(&((journal_size >> 32) as u32).to_le_bytes());
+            sb[332..336].copy_from_slice(&(journal_size as u32).to_le_bytes());
         }
-        sb[328..332].copy_from_slice(&((journal_size >> 32) as u32).to_le_bytes());
-        sb[332..336].copy_from_slice(&(journal_size as u32).to_le_bytes());
+        if version == ExtVersion::Ext4 {
+            // s_log_groups_per_flex wie mke2fs (16 Gruppen)
+            sb[372] = 4;
+        }
         sb[348..350].copy_from_slice(&32u16.to_le_bytes());
         sb[350..352].copy_from_slice(&32u16.to_le_bytes());
         sb
