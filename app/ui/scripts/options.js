@@ -10,6 +10,8 @@ const targetSelect = document.getElementById("target-select");
 const labelInput = document.getElementById("label-input");
 const filesystemSelect = document.getElementById("filesystem-select");
 const modeHint = document.getElementById("mode-hint");
+const badBlocksCheck = document.getElementById("badblocks-check");
+const badBlocksPasses = document.getElementById("badblocks-passes");
 
 const HINTS = {
   none: "Bitte zuerst ein Image auswählen.",
@@ -83,10 +85,20 @@ function onBootChange() {
   }
 }
 
+/** Durchgänge der Blockprüfung vor dem Schreiben, 0 ohne Prüfung. */
+function badBlockPasses() {
+  return badBlocksCheck.checked ? Number(badBlocksPasses.value) : 0;
+}
+
 /** Die Optionen für den Schreibvorgang oder null, wenn nichts Sinnvolles möglich ist. */
 export function currentOptions() {
   if (formatOnly()) {
-    return { mode: "format", scheme: partitionSelect.value, label: labelInput.value.trim() || null };
+    return {
+      mode: "format",
+      scheme: partitionSelect.value,
+      label: labelInput.value.trim() || null,
+      badBlockPasses: badBlockPasses(),
+    };
   }
   const image = currentImage();
   if (!image || !modesFor(image.info).includes(modeSelect.value)) {
@@ -96,12 +108,16 @@ export function currentOptions() {
     mode: modeSelect.value,
     scheme: partitionSelect.value,
     label: labelInput.value.trim() || null,
+    badBlockPasses: badBlockPasses(),
   };
 }
 
 export function initOptions() {
   modeSelect.addEventListener("change", applyMode);
   bootSelect.addEventListener("change", onBootChange);
+  badBlocksCheck.addEventListener("change", () => {
+    badBlocksPasses.disabled = !badBlocksCheck.checked;
+  });
   labelInput.addEventListener("input", () => {
     // FAT kennt nur Großbuchstaben in der Bezeichnung.
     labelInput.value = labelInput.value.toUpperCase();

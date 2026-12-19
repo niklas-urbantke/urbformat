@@ -22,6 +22,9 @@ const PHASE_LABELS = {
   reading: "Lesen",
   syncing: "Daten werden auf das Laufwerk übertragen",
   verifying: "Prüfen",
+  probing: "Kapazität wird geprüft",
+  checkwriting: "Blockprüfung: Testmuster schreiben",
+  checkreading: "Blockprüfung: Testmuster lesen",
 };
 
 let running = false;

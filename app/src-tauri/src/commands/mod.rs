@@ -2,6 +2,7 @@
 //! Commands the web frontend can call. They only translate between the
 //! frontend and the core; no logic of their own lives here.
 
+mod check;
 pub mod write;
 
 use std::path::PathBuf;

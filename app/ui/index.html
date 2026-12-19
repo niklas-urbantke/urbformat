@@ -145,10 +145,18 @@
               <input type="checkbox" checked disabled>
               Schnellformatierung
             </label>
-            <label class="checkbox">
-              <input type="checkbox" disabled>
-              Auf defekte Blöcke prüfen
-            </label>
+            <div class="cluster cluster--tight">
+              <label class="checkbox grow">
+                <input id="badblocks-check" type="checkbox">
+                Auf defekte Blöcke prüfen
+              </label>
+              <select id="badblocks-passes" class="select passes-select" disabled aria-label="Anzahl der Durchgänge">
+                <option value="1">1 Durchgang</option>
+                <option value="2">2 Durchgänge</option>
+                <option value="3">3 Durchgänge</option>
+                <option value="4">4 Durchgänge</option>
+              </select>
+            </div>
             <label class="checkbox">
               <input id="verify-check" type="checkbox" checked>
               Nach dem Schreiben prüfen

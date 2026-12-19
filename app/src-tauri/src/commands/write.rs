@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
-use urbformat_jobs::{DdJob, FormatJob, IsoJob, JobProgress, Target};
+use urbformat_jobs::{CheckJob, DdJob, FormatJob, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -41,6 +41,9 @@ pub struct WriteRequest {
     mode: Mode,
     scheme: PartitionScheme,
     label: Option<String>,
+    /// Bad block check before writing: number of passes, 0 for none.
+    #[serde(default)]
+    bad_block_passes: u32,
 }
 
 #[derive(Clone, Serialize)]
@@ -87,6 +90,12 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
         .ok_or_else(|| format!("Das Laufwerk {} ist nicht mehr vorhanden.", request.device_path.display()))?;
 
     let target = Target::Device(device);
+    let check = (request.bad_block_passes > 0).then(|| CheckJob {
+        target: target.clone(),
+        passes: request.bad_block_passes,
+        length: None,
+        include_fixed: request.include_fixed,
+    });
     let image = match (request.mode, request.image_path) {
         (Mode::Format, _) => PathBuf::new(),
         (_, Some(path)) => path,
@@ -122,14 +131,19 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
 
     std::thread::spawn(move || {
         let mut last_emit: Option<(Instant, JobProgress)> = None;
-        let result = job.run(&cancel, &mut |progress| {
+        let mut report = |progress: JobProgress| {
             // Phasenwechsel immer melden, innerhalb einer Phase gedrosselt.
             let due = last_emit.is_none_or(|(time, last)| last.phase != progress.phase || time.elapsed() >= PROGRESS_INTERVAL);
             if due {
                 let _ = app.emit("write-progress", progress);
                 last_emit = Some((Instant::now(), progress));
             }
-        });
+        };
+        let result = match &check {
+            Some(check) => super::check::run_before_write(check, &cancel, &mut report),
+            None => Ok(()),
+        }
+        .and_then(|()| job.run(&cancel, &mut report));
         let finished = match result {
             Ok((written, warning)) => Finished { ok: true, cancelled: false, written, message: String::new(), warning },
             Err(error) => Finished {

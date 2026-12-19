@@ -277,3 +277,9 @@
     background-size: 100% 100%;
   }
 }
+
+/* Anzahl der Durchgänge neben „Auf defekte Blöcke prüfen“ */
+.app .passes-select {
+  inline-size: auto;
+  min-inline-size: 9rem;
+}
