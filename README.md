@@ -15,7 +15,7 @@ Plattformen. Übernommener Code ist in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md
 
 In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 
-- Schreiben im DD-Modus, auch aus gz, xz, bz2 und zstd, mit Prüfung nach dem Schreiben
+- Schreiben im DD-Modus, auch aus gz, xz, bz2, zstd und ZIP, mit Prüfung nach dem Schreiben
 - ISO-Modus für Linux-ISOs: Partitionstabelle MBR oder GPT, FAT32, Dateien kopieren. Der Stick
   startet per UEFI und bei ISOs mit ISOLINUX 6 auch per BIOS, und er bleibt beschreibbar.
 - Windows-Installationssticks aus Windows-ISOs: NTFS, ohne install.wim zu teilen, Start

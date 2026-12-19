@@ -38,7 +38,7 @@ export async function chooseImage() {
     multiple: false,
     directory: false,
     filters: [
-      { name: "Images", extensions: ["iso", "img", "bin", "raw", "gz", "xz", "bz2", "zst", "vhd", "vhdx"] },
+      { name: "Images", extensions: ["iso", "img", "bin", "raw", "gz", "xz", "bz2", "zst", "zip", "vhd", "vhdx"] },
       { name: "Alle Dateien", extensions: ["*"] },
     ],
   });

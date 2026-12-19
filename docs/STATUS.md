@@ -10,7 +10,7 @@ Windows-Installationssticks da, aus Phase 4 Blockprüfung, Sichern, FreeDOS und 
 
 Vorhanden und am echten USB-Stick (Linux) getestet:
 
-- **DD-Modus** aus Roh-Images und gz, xz, bz2, zstd, mit Verifizierung
+- **DD-Modus** aus Roh-Images und gz, xz, bz2, zstd, ZIP (eine Datei im Archiv), mit Verifizierung
 - **ISO-Modus** für Linux-ISOs: ISO 9660 mit Rock Ridge und Joliet lesen, MBR oder GPT anlegen,
   eigenes FAT32 schreiben, Dateien kopieren, Bezeichnung in Bootloader-Konfigurationen anpassen,
   Ergebnis zurücklesen und vergleichen. Startet per UEFI und, wenn das ISO ISOLINUX 6 nutzt,
@@ -71,7 +71,6 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - Platzhalter-Icon, kein echtes Logo. Unter Linux fehlt dem rahmenlosen Fenster der Schatten;
   die Ziehkanten sind eigene, unsichtbare Griffe (im Testaufbau geprüft, Ziehen im echten Fenster
   noch nicht).
-- ZIP-Archive als Image werden nicht unterstützt.
 
 ## Nächster Schritt
 

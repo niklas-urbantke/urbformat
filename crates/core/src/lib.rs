@@ -22,5 +22,6 @@ pub mod syslinux;
 pub mod vhd;
 pub mod windows;
 pub mod write;
+pub mod zip;
 
 pub use error::{Error, Result};

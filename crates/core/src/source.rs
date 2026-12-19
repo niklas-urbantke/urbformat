@@ -6,20 +6,21 @@
 //! of the (possibly compressed) file have been consumed so far.
 
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::image::{self, Compression, ImageKind};
 use crate::progress::Progress;
-use crate::{Error, Result};
+use crate::Result;
 
 pub struct ImageSource {
     reader: Box<dyn Read + Send>,
     consumed: Arc<AtomicU64>,
     file_size: u64,
     compression: Option<Compression>,
+    uncompressed: Option<u64>,
 }
 
 impl ImageSource {
@@ -31,7 +32,16 @@ impl ImageSource {
             _ => None,
         };
         let consumed = Arc::new(AtomicU64::new(0));
-        let counting = CountingReader { inner: File::open(path)?, consumed: Arc::clone(&consumed) };
+        let mut file = File::open(path)?;
+        // ZIP: nur die eine Datei im Archiv, ab ihren Daten gelesen.
+        let mut zip_entry = None;
+        if compression == Some(Compression::Zip) {
+            let entry = crate::zip::single_entry(&mut file)?;
+            file.seek(SeekFrom::Start(entry.data_offset))?;
+            consumed.store(entry.data_offset, Ordering::Relaxed);
+            zip_entry = Some(entry);
+        }
+        let counting = CountingReader { inner: file, consumed: Arc::clone(&consumed) };
         let buffered = BufReader::with_capacity(1024 * 1024, counting);
 
         let reader: Box<dyn Read + Send> = match compression {
@@ -41,19 +51,27 @@ impl ImageSource {
             Some(Compression::Bzip2) => Box::new(bzip2::read::MultiBzDecoder::new(buffered)),
             Some(Compression::Zstd) => Box::new(zstd::stream::read::Decoder::with_buffer(buffered)?),
             Some(Compression::Zip) => {
-                return Err(Error::Io(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    "ZIP archives are not supported yet",
-                )));
+                let entry = zip_entry.as_ref().expect("read above");
+                let data = buffered.take(entry.compressed_size);
+                match entry.method {
+                    crate::zip::Method::Stored => Box::new(data),
+                    crate::zip::Method::Deflated => Box::new(flate2::read::DeflateDecoder::new(data)),
+                }
             }
         };
+        let uncompressed = match (&zip_entry, compression) {
+            (Some(entry), _) => Some(entry.size),
+            (None, None) => Some(info.size),
+            (None, Some(_)) => None,
+        };
 
-        Ok(Self { reader, consumed, file_size: info.size, compression })
+        Ok(Self { reader, consumed, file_size: info.size, compression, uncompressed })
     }
 
-    /// Size of the uncompressed data, if known before reading.
+    /// Size of the uncompressed data, if known before reading: plain files
+    /// and ZIP archives, which store it.
     pub fn uncompressed_size(&self) -> Option<u64> {
-        self.compression.is_none().then_some(self.file_size)
+        self.uncompressed
     }
 
     pub fn compression(&self) -> Option<Compression> {
@@ -139,6 +157,23 @@ mod tests {
         let compressed = zstd::encode_all(sample_data().as_slice(), 1).unwrap();
         file.reopen().unwrap().write_all(&compressed).unwrap();
         assert_eq!(read_all(file.path()).0, sample_data());
+    }
+
+    #[test]
+    fn unpacks_a_zip_archive() {
+        let folder = tempfile::tempdir().unwrap();
+        let image = folder.path().join("disk.img");
+        std::fs::write(&image, sample_data()).unwrap();
+        let archive = folder.path().join("disk.zip");
+        let Ok(status) = std::process::Command::new("zip").arg("-jq").arg(&archive).arg(&image).status() else {
+            eprintln!("zip missing, check skipped");
+            return;
+        };
+        assert!(status.success());
+        let (data, source) = read_all(&archive);
+        assert_eq!(data, sample_data());
+        assert_eq!(source.compression(), Some(Compression::Zip));
+        assert_eq!(source.uncompressed_size(), Some(sample_data().len() as u64));
     }
 
     #[test]
