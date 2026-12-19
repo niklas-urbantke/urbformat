@@ -7,6 +7,7 @@ import { deviceLabel, formatSize } from "./format.js";
 import { currentImage } from "./image.js";
 import { currentOptions } from "./options.js";
 import { setBusy, setProgress, setStatus } from "./status.js";
+import { askWindowsOptions } from "./windows.js";
 
 const startButton = document.getElementById("start-button");
 const closeButton = document.getElementById("close-button");
@@ -61,7 +62,18 @@ async function start() {
   const device = currentDevice();
   const image = currentImage();
   const options = currentOptions();
-  if (!device || !options || !(await askForConfirmation(device))) {
+  if (!device || !options) {
+    return;
+  }
+  // Wie Rufus: bei Windows-Medien erst die Anpassungen, dann die Warnung vor dem Löschen.
+  if (options.mode === "iso" && image?.boot?.windows) {
+    const windows = await askWindowsOptions();
+    if (!windows) {
+      return;
+    }
+    options.windows = windows;
+  }
+  if (!(await askForConfirmation(device))) {
     return;
   }
   setRunning(true);

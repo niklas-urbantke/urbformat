@@ -24,6 +24,11 @@ export function isoBootSupport(path) {
   return invoke("iso_boot_support", { path });
 }
 
+/** Name des angemeldeten Benutzers, Vorschlag für das lokale Windows-Konto. */
+export function userName() {
+  return invoke("user_name");
+}
+
 export function hashImage(path) {
   return invoke("hash_image", { path });
 }

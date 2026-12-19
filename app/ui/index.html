@@ -197,6 +197,46 @@
     <p id="device-count" class="help statusbar"></p>
   </main>
 
+  <div id="windows-layer" class="modal__backdrop dialog-layer" hidden>
+    <div class="modal glass glass--strong windows-dialog" role="dialog" aria-modal="true" aria-labelledby="windows-title">
+      <h3 class="modal__title" id="windows-title">Windows-Installation anpassen</h3>
+      <div class="stack stack--tight">
+        <label class="checkbox">
+          <input id="win-hardware" type="checkbox" checked>
+          Anforderungen an TPM 2.0, Secure Boot und 4 GB RAM entfernen
+        </label>
+        <label class="checkbox">
+          <input id="win-online" type="checkbox" checked>
+          Anforderung an ein Microsoft-Konto und Internet entfernen
+        </label>
+        <div class="cluster cluster--tight">
+          <label class="checkbox">
+            <input id="win-account" type="checkbox">
+            Lokales Konto anlegen:
+          </label>
+          <input id="win-account-name" class="input grow" type="text" maxlength="20" spellcheck="false"
+                 aria-label="Name des lokalen Kontos" disabled>
+        </div>
+        <label class="checkbox">
+          <input id="win-locale" type="checkbox">
+          <span>Sprache und Region wie auf diesem Rechner (<span id="win-locale-name"></span>)</span>
+        </label>
+        <label class="checkbox">
+          <input id="win-privacy" type="checkbox">
+          Fragen zur Datenerfassung mit Nein beantworten
+        </label>
+        <label class="checkbox">
+          <input id="win-encryption" type="checkbox">
+          Automatische Geräteverschlüsselung (BitLocker) abschalten
+        </label>
+        <p id="win-error" class="help status--error" hidden></p>
+      </div>
+      <div class="modal__actions">
+        <button id="win-cancel" class="btn btn--ghost btn--sm" type="button">Abbrechen</button>
+        <button id="win-ok" class="btn btn--primary btn--sm" type="button">OK</button>
+      </div>
+    </div>
+  </div>
   <div id="confirm-layer" class="modal__backdrop dialog-layer" hidden>
     <div class="modal glass glass--strong" role="dialog" aria-modal="true"
          aria-labelledby="confirm-title" aria-describedby="confirm-text">

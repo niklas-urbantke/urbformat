@@ -17,8 +17,7 @@ const HINTS = {
   none: "Bitte zuerst ein Image auswählen.",
   dd: "Im DD-Modus wird das Image unverändert geschrieben, Formatierungsoptionen entfallen.",
   iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
-  windows:
-    "Windows-Installationsmedium: Die Dateien kommen auf NTFS, install.wim muss nicht geteilt werden. Per UEFI startet der Stick über UEFI:NTFS, das mit Secure Boot funktioniert.",
+  windows: "Windows-Medium: NTFS, install.wim bleibt ganz. UEFI startet über UEFI:NTFS, auch mit Secure Boot.",
   ntfs: "Auf NTFS startet der Stick per UEFI über UEFI:NTFS.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
+use urbformat_core::windows::unattend::WindowsOptions;
 use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, IsoFileSystem, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
@@ -46,6 +47,9 @@ pub struct WriteRequest {
     /// File system in ISO mode, chosen from the ISO if missing.
     #[serde(default)]
     file_system: Option<IsoFileSystem>,
+    /// Choices for Windows Setup on Windows media.
+    #[serde(default)]
+    windows: WindowsOptions,
     /// Bad block check before writing: number of passes, 0 for none.
     #[serde(default)]
     bad_block_passes: u32,
@@ -149,6 +153,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
             verify: request.verify,
             include_fixed: request.include_fixed,
             file_size: None,
+            windows: request.windows,
         }),
     };
 

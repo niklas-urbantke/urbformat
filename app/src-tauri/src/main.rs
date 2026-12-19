@@ -13,6 +13,7 @@ fn main() {
             commands::list_devices,
             commands::inspect_image,
             commands::iso_boot_support,
+            commands::user_name,
             commands::hash_image,
             commands::write::start_write,
             commands::write::cancel_write,

@@ -249,6 +249,14 @@
     padding: var(--space-4);
   }
 
+  .windows-dialog {
+    inline-size: min(100%, 30rem);
+  }
+
+  .stack--tight {
+    --stack-gap: var(--space-2);
+  }
+
   .status--error {
     color: var(--color-danger);
   }

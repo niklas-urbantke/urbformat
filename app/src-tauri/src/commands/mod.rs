@@ -21,6 +21,12 @@ pub fn initial_image() -> Option<PathBuf> {
     std::env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_file())
 }
 
+/// Name of the signed-in user, proposed for the local Windows account.
+#[tauri::command]
+pub fn user_name() -> Option<String> {
+    ["USER", "USERNAME", "LOGNAME"].iter().find_map(|key| std::env::var(key).ok()).filter(|name| !name.is_empty())
+}
+
 #[tauri::command]
 pub fn list_devices(include_fixed: bool) -> CommandResult<Vec<Device>> {
     urbformat_platform::list_candidates(include_fixed).map_err(|e| e.to_string())
