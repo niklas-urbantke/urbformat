@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Formats a drive with one partition, empty or with FreeDOS or the UEFI shell.
+//! Formats a drive with one partition, empty or with FreeDOS, the UEFI shell or Grub4DOS.
 
 use std::path::PathBuf;
 
@@ -19,6 +19,7 @@ pub struct Args {
     pub size: Option<u64>,
     pub freedos: bool,
     pub uefi_shell: bool,
+    pub grub4dos: bool,
     /// FreeDOS keyboard layout or language, e.g. "de"; `None`: US layout.
     pub keyboard: Option<String>,
 }
@@ -39,6 +40,8 @@ pub fn run(args: &Args) -> super::Result {
             FormatBoot::FreeDos { keyboard: keyboard.map(str::to_string) }
         } else if args.uefi_shell {
             FormatBoot::UefiShell
+        } else if args.grub4dos {
+            FormatBoot::Grub4Dos
         } else {
             FormatBoot::None
         },
@@ -48,9 +51,10 @@ pub fn run(args: &Args) -> super::Result {
         display.update(p.phase, Progress { done: p.done, total: p.total })
     })?;
     display.finish();
-    let extra = match (args.freedos, args.uefi_shell) {
-        (true, _) => " and FreeDOS".to_string(),
-        (_, true) => format!(" and the UEFI shell {}", urbformat_core::uefi_shell::VERSION),
+    let extra = match (args.freedos, args.uefi_shell, args.grub4dos) {
+        (true, ..) => " and FreeDOS".to_string(),
+        (_, true, _) => format!(" and the UEFI shell {}", urbformat_core::uefi_shell::VERSION),
+        (.., true) => format!(" and Grub4DOS {}", urbformat_core::grub4dos::VERSION),
         _ => String::new(),
     };
     println!("Formatted {name} with {}{extra}, label {label}.", args.file_system);

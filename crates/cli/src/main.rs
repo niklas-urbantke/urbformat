@@ -84,11 +84,14 @@ enum Command {
         #[arg(long, value_parser = parse_size)]
         size: Option<u64>,
         /// Make the drive boot FreeDOS (BIOS only, needs --scheme mbr)
-        #[arg(long, conflicts_with = "uefi_shell")]
+        #[arg(long, conflicts_with_all = ["uefi_shell", "grub4dos"])]
         freedos: bool,
         /// Make the drive boot the UEFI shell (UEFI only, FAT32)
-        #[arg(long)]
+        #[arg(long, conflicts_with = "grub4dos")]
         uefi_shell: bool,
+        /// Install Grub4DOS (BIOS only, FAT32 or NTFS, needs --scheme mbr)
+        #[arg(long)]
+        grub4dos: bool,
         /// Keyboard layout for FreeDOS as language code, e.g. de or fr (default: US)
         #[arg(long, requires = "freedos")]
         keyboard: Option<String>,
@@ -247,7 +250,7 @@ fn main() -> ExitCode {
         Command::Check { drive, passes, length, yes, include_fixed } => {
             commands::check::run(&commands::check::Args { drive, passes, length, yes, include_fixed })
         }
-        Command::Format { target, label, scheme, file_system, yes, include_fixed, size, freedos, uefi_shell, keyboard } => {
+        Command::Format { target, label, scheme, file_system, yes, include_fixed, size, freedos, uefi_shell, grub4dos, keyboard } => {
             commands::format::run(&commands::format::Args {
                 target,
                 label,
@@ -258,6 +261,7 @@ fn main() -> ExitCode {
                 size,
                 freedos,
                 uefi_shell,
+                grub4dos,
                 keyboard,
             })
         }

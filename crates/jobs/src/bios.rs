@@ -2,18 +2,18 @@
 //! BIOS boot in ISO mode. ISOs that boot via ISOLINUX get SYSLINUX on the
 //! stick, which reads the same configuration and modules. Otherwise ISOs
 //! with GRUB's BIOS modules get GRUB's boot.img and core.img in front of
-//! the first partition, as Rufus does (SYSLINUX has precedence there too).
-//! Windows media on NTFS boot through the NTFS boot code, which loads
-//! BOOTMGR.
+//! the first partition, as Rufus does (SYSLINUX has precedence there too),
+//! and ISOs with Grub4DOS (/grldr) get its loader there. Windows media on
+//! NTFS boot through the NTFS boot code, which loads BOOTMGR.
 
-use std::io::{Read, Seek};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
-use urbformat_core::{grub2, syslinux, windows};
+use urbformat_core::{grub2, grub4dos, syslinux, windows};
 
 use crate::file_system::FileSystem;
 
-use crate::Result;
+use crate::{JobError, Result};
 
 /// Files in these places are SYSLINUX configurations, it finds them by itself.
 const SYSLINUX_CONFIGS: [&str; 3] = ["boot/syslinux/syslinux.cfg", "syslinux/syslinux.cfg", "syslinux.cfg"];
@@ -28,6 +28,8 @@ pub enum BiosBoot {
     Bootmgr,
     /// GRUB's boot.img in the MBR and this core.img behind it.
     Grub2 { version: String, core: &'static [u8] },
+    /// Grub4DOS's loader in the MBR and behind it, it starts the ISO's /grldr.
+    Grub4Dos,
     /// The stick boots via UEFI only, for this reason.
     Unsupported(String),
 }
@@ -45,9 +47,19 @@ impl BiosBoot {
         }
     }
 
-    /// GRUB's core.img lies where GPT keeps its partition table.
+    /// Boot code for the MBR and the loader for the sectors behind it, for
+    /// GRUB and Grub4DOS.
+    pub fn mbr_loader(&self) -> Option<(&'static [u8; 440], &'static [u8])> {
+        match self {
+            BiosBoot::Grub2 { core, .. } => Some((grub2::MBR, core)),
+            BiosBoot::Grub4Dos => Some((grub4dos::MBR, grub4dos::BOOT_SECTORS)),
+            _ => None,
+        }
+    }
+
+    /// The loader behind the MBR lies where GPT keeps its partition table.
     pub fn needs_mbr(&self) -> bool {
-        matches!(self, BiosBoot::Grub2 { .. })
+        self.mbr_loader().is_some()
     }
 
     /// Whether the SYSLINUX installation replaces this ISO entry.
@@ -79,8 +91,23 @@ pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree, file_system: Fi
     if syslinux.is_supported() {
         return Ok(syslinux);
     }
-    // Ohne GRUB-Module bleibt die Begründung von SYSLINUX die passende.
-    Ok(grub2_plan(iso, tree)?.unwrap_or(syslinux))
+    if let Some(grub2) = grub2_plan(iso, tree)? {
+        return Ok(grub2);
+    }
+    // Grub4DOS liest FAT32 und NTFS; ohne GRUB bleibt die Begründung von SYSLINUX die passende.
+    let grldr = tree.find(grub4dos::GRLDR.0).is_some_and(|entry| !entry.is_dir);
+    Ok(if grldr && matches!(file_system, FileSystem::Fat32 | FileSystem::Ntfs) { BiosBoot::Grub4Dos } else { syslinux })
+}
+
+/// Writes the loader of GRUB or Grub4DOS behind the MBR, in the gap in
+/// front of the first partition.
+pub(crate) fn write_mbr_loader<W: Write + Seek>(device: &mut W, loader: &[u8], partition_offset: u64, sector_size: u64) -> Result<()> {
+    if sector_size + loader.len() as u64 > partition_offset {
+        return Err(JobError::Refused("there is no room for the boot loader in front of the first partition".into()));
+    }
+    device.seek(SeekFrom::Start(sector_size))?;
+    device.write_all(loader)?;
+    Ok(())
 }
 
 /// GRUB for BIOS, if the ISO has GRUB's BIOS modules; with an unknown

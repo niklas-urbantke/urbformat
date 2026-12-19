@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Formats a drive with one partition: empty and not bootable, the most
 //! common use of a USB stick (FAT32, NTFS, exFAT or ext), or FAT32 with
-//! FreeDOS for BIOS updates and firmware tools, or with the UEFI shell.
+//! FreeDOS for BIOS updates and firmware tools, with the UEFI shell, or
+//! FAT32 or NTFS with Grub4DOS.
 
 use std::io::Write;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::bootcode::NOT_BOOTABLE_DRIVE;
-use urbformat_core::{freedos, syslinux, uefi_shell};
+use urbformat_core::filesystem::TreeWriter;
+use urbformat_core::{freedos, grub4dos, syslinux, uefi_shell};
 use urbformat_core::filesystem::{ExfatWriter, Fat32Writer, NtfsWriter, PartitionSlice};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType};
 use urbformat_core::progress::CancelToken;
@@ -26,6 +28,8 @@ pub enum FormatBoot {
     FreeDos { keyboard: Option<String> },
     /// The UEFI shell as default boot file, for x64, AArch64 and IA32.
     UefiShell,
+    /// Grub4DOS for BIOS PCs, on FAT32 or NTFS.
+    Grub4Dos,
 }
 
 #[derive(Debug, Clone)]
@@ -43,10 +47,16 @@ pub struct FormatJob {
 /// Returns the label as written (adjusted to the rules of the file system).
 pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> Result<String> {
     on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
-    let freedos = matches!(job.boot, FormatBoot::FreeDos { .. });
-    if freedos && job.scheme != PartitionScheme::Mbr {
-        // DOS kennt keine GPT, das BIOS startet es nur von einer MBR-Partition.
-        return Err(JobError::Refused("FreeDOS needs the MBR partition scheme".into()));
+    // DOS kennt keine GPT, das BIOS startet es nur von einer MBR-Partition. Der Lader von
+    // Grub4DOS liegt hinter dem MBR, wo bei GPT die Partitionstabelle steht.
+    match job.boot {
+        FormatBoot::FreeDos { .. } if job.scheme != PartitionScheme::Mbr => {
+            return Err(JobError::Refused("FreeDOS needs the MBR partition scheme".into()));
+        }
+        FormatBoot::Grub4Dos if job.scheme != PartitionScheme::Mbr => {
+            return Err(JobError::Refused("Grub4DOS needs the MBR partition scheme".into()));
+        }
+        _ => {}
     }
     // UEFI liest sicher nur FAT, darum auch die Shell nur auf FAT32.
     match job.boot {
@@ -55,6 +65,9 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
         }
         FormatBoot::UefiShell if job.file_system != FileSystem::Fat32 => {
             return Err(JobError::Refused("the UEFI shell needs FAT32".into()));
+        }
+        FormatBoot::Grub4Dos if !matches!(job.file_system, FileSystem::Fat32 | FileSystem::Ntfs) => {
+            return Err(JobError::Refused("Grub4DOS needs FAT32 or NTFS".into()));
         }
         _ => {}
     }
@@ -82,12 +95,16 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
     let mut layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
     layout.mbr_code = match job.boot {
         FormatBoot::None | FormatBoot::UefiShell => MbrCode::Message(NOT_BOOTABLE_DRIVE),
+        FormatBoot::Grub4Dos => MbrCode::BootLoader(grub4dos::MBR),
         FormatBoot::FreeDos { .. } => MbrCode::BootLoader(syslinux::MBR),
     };
     let placement = layout.partitions[0].1;
     {
         let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);
         layout.write(&mut device)?;
+        if job.boot == FormatBoot::Grub4Dos {
+            crate::bios::write_mbr_loader(&mut device, grub4dos::BOOT_SECTORS, placement.offset, sector_size)?;
+        }
         let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
         let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
         match job.file_system {
@@ -96,12 +113,17 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
                 match &job.boot {
                     FormatBoot::FreeDos { keyboard } => freedos::install_on(&mut volume, keyboard.as_deref())?,
                     FormatBoot::UefiShell => uefi_shell::install_on(&mut volume)?,
+                    FormatBoot::Grub4Dos => write_grldr(&mut volume)?,
                     FormatBoot::None => {}
                 }
                 volume.finish()?;
             }
             FileSystem::Ntfs => {
-                NtfsWriter::new(&mut slice, placement.size, sector_size as u32, &label, hidden_sectors)?.finish()?;
+                let mut volume = NtfsWriter::new(&mut slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
+                if job.boot == FormatBoot::Grub4Dos {
+                    write_grldr(&mut volume)?;
+                }
+                volume.finish()?;
             }
             FileSystem::Exfat => {
                 ExfatWriter::new(slice, placement.size, sector_size as u32, &label, placement.offset / sector_size)?.finish()?;
@@ -116,6 +138,12 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
     crate::syncing::sync(&file, job.target.is_device())?;
     Ok(label)
+}
+
+/// grldr in the root directory, where the loader behind the MBR looks for it.
+fn write_grldr(volume: &mut dyn TreeWriter) -> urbformat_core::Result<()> {
+    let (name, data) = grub4dos::GRLDR;
+    volume.write_file(&[name.to_string()], data.len() as u64, &mut |out| Ok(out.write_all(data)?))
 }
 
 #[cfg(test)]
@@ -219,6 +247,30 @@ mod tests {
         let names = reader.list(&[]).unwrap();
         assert!(names.iter().any(|name| name == "$MFT"));
         assert!(names.iter().all(|name| name.starts_with('$') || name == "."), "{names:?}");
+    }
+
+    #[test]
+    fn installs_grub4dos_on_ntfs() {
+        let out = tempfile::NamedTempFile::new().unwrap();
+        let mut job = FormatJob {
+            target: Target::File(out.path().into()),
+            scheme: PartitionScheme::Gpt,
+            label: "GRUB4DOS".into(),
+            file_system: FileSystem::Ntfs,
+            include_fixed: false,
+            file_size: Some(64 * 1024 * 1024),
+            boot: FormatBoot::Grub4Dos,
+        };
+        assert!(run_format(&job, &CancelToken::new(), &mut |_| {}).is_err());
+        job.scheme = PartitionScheme::Mbr;
+        run_format(&job, &CancelToken::new(), &mut |_| {}).unwrap();
+        let image = std::fs::read(out.path()).unwrap();
+        assert_eq!(&image[..440], grub4dos::MBR);
+        assert_eq!(&image[512..512 + grub4dos::BOOT_SECTORS.len()], grub4dos::BOOT_SECTORS);
+        let mut disk = std::fs::OpenOptions::new().read(true).write(true).open(out.path()).unwrap();
+        let slice = PartitionSlice::new(&mut disk, 1024 * 1024, 63 * 1024 * 1024).unwrap();
+        let mut reader = NtfsReader::open(slice).unwrap();
+        assert!(reader.list(&[]).unwrap().iter().any(|name| name == "grldr"));
     }
 
     #[test]

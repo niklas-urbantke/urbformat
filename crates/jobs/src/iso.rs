@@ -17,7 +17,7 @@ use urbformat_core::filesystem::{
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
 use urbformat_core::windows::unattend::{self, Architecture, WindowsOptions};
-use urbformat_core::{grub2, secureboot, syslinux, windows};
+use urbformat_core::{secureboot, syslinux, windows};
 use urbformat_core::progress::{CancelToken, Progress};
 
 use crate::bios::{self, BiosBoot};
@@ -191,16 +191,6 @@ fn partition_specs(file_system: FileSystem, label: &str, persistence: Option<(Pe
     }
 }
 
-/// GRUB's core.img goes into the gap between MBR and first partition.
-fn write_grub_core<W: Write + Seek>(device: &mut W, core: &[u8], partition_offset: u64, sector_size: u64) -> Result<()> {
-    if sector_size + core.len() as u64 > partition_offset {
-        return Err(JobError::Refused("there is no room for GRUB's core.img in front of the first partition".into()));
-    }
-    device.seek(SeekFrom::Start(sector_size))?;
-    device.write_all(core)?;
-    Ok(())
-}
-
 /// Copies the ISO tree onto a volume, with the patched configuration files.
 #[allow(clippy::too_many_arguments)]
 fn copy_tree<R: Read + Seek>(
@@ -322,8 +312,8 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
     let mut layout = Layout::plan(job.scheme, capacity, sector_size, &partition_specs(file_system, &label, persistence))?;
-    if let BiosBoot::Grub2 { .. } = bios_boot {
-        layout.mbr_code = MbrCode::BootLoader(grub2::MBR);
+    if let Some((mbr, _)) = bios_boot.mbr_loader() {
+        layout.mbr_code = MbrCode::BootLoader(mbr);
     } else if bios_boot.is_supported() {
         // Beide MBR-Varianten von SYSLINUX starten nur den Bootsektor der ersten
         // Partition, das passt auch für den NTFS-Bootcode von Windows.
@@ -336,8 +326,8 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);
     layout.write(&mut device)?;
     let placement = layout.partitions[0].1;
-    if let BiosBoot::Grub2 { core, .. } = &bios_boot {
-        write_grub_core(&mut device, core, placement.offset, sector_size)?;
+    if let Some((_, loader)) = bios_boot.mbr_loader() {
+        bios::write_mbr_loader(&mut device, loader, placement.offset, sector_size)?;
     }
     let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
 
@@ -399,12 +389,12 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
             urbformat_platform::drop_caches(&file).during("dropping caches")?;
         }
         let mut device = AlignedDevice::new(&mut file, capacity, DEFAULT_BLOCK);
-        if let BiosBoot::Grub2 { core, .. } = &bios_boot {
-            let mut stored = vec![0u8; core.len()];
+        if let Some((_, loader)) = bios_boot.mbr_loader() {
+            let mut stored = vec![0u8; loader.len()];
             device.seek(SeekFrom::Start(sector_size))?;
             device.read_exact(&mut stored)?;
-            if stored != *core {
-                return Err(JobError::Refused("verification of GRUB's core.img failed".into()));
+            if stored != loader {
+                return Err(JobError::Refused("verification of the boot loader behind the MBR failed".into()));
             }
         }
         match file_system {
