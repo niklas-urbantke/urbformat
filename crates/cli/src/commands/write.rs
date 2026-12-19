@@ -7,7 +7,7 @@ use urbformat_core::image::{self, ImageKind};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
 use urbformat_core::windows::unattend::WindowsOptions;
-use urbformat_jobs::{DdJob, IsoFileSystem, IsoJob, Phase};
+use urbformat_jobs::{DdJob, FileSystem, IsoJob, Phase};
 
 use crate::format;
 use crate::progress_bar::ProgressBar;
@@ -30,7 +30,7 @@ pub struct Args {
     pub scheme: PartitionScheme,
     pub label: Option<String>,
     /// `None` picks the file system from the ISO.
-    pub file_system: Option<IsoFileSystem>,
+    pub file_system: Option<FileSystem>,
     pub size: Option<u64>,
     pub windows: WindowsOptions,
 }

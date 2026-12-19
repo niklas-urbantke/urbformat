@@ -8,7 +8,7 @@ use std::io::{Read, Seek};
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::{syslinux, windows};
 
-use crate::iso::IsoFileSystem;
+use crate::file_system::FileSystem;
 
 use crate::Result;
 
@@ -51,8 +51,8 @@ fn file_name(entry: &Entry) -> String {
 }
 
 /// Decides how the stick boots via BIOS.
-pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree, file_system: IsoFileSystem) -> Result<BiosBoot> {
-    if file_system == IsoFileSystem::Ntfs {
+pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree, file_system: FileSystem) -> Result<BiosBoot> {
+    if file_system == FileSystem::Ntfs {
         return Ok(match windows::detect(tree) {
             Some(medium) if medium.bios => BiosBoot::Bootmgr,
             Some(_) => BiosBoot::Unsupported("the Windows ISO has no BOOTMGR, it only starts via UEFI".into()),

@@ -65,11 +65,14 @@ enum Command {
     Format {
         /// Drive (e.g. /dev/sdb) or image file
         target: PathBuf,
-        /// Volume label, at most 11 characters
+        /// Volume label, at most 11 characters on FAT32 and 32 on NTFS
         #[arg(long, default_value = "USB")]
         label: String,
         #[arg(long, value_enum, default_value_t = Scheme::Mbr)]
         scheme: Scheme,
+        /// File system of the partition
+        #[arg(long = "fs", value_enum, default_value_t = FormatFileSystem::Fat32)]
+        file_system: FormatFileSystem,
         /// Do not ask for confirmation
         #[arg(long)]
         yes: bool,
@@ -175,6 +178,22 @@ enum FileSystem {
     Ntfs,
 }
 
+/// File systems for `format`: no automatic choice, there is nothing to look at.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum FormatFileSystem {
+    Fat32,
+    Ntfs,
+}
+
+impl From<FormatFileSystem> for urbformat_jobs::FileSystem {
+    fn from(file_system: FormatFileSystem) -> Self {
+        match file_system {
+            FormatFileSystem::Fat32 => urbformat_jobs::FileSystem::Fat32,
+            FormatFileSystem::Ntfs => urbformat_jobs::FileSystem::Ntfs,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Scheme {
     Mbr,
@@ -212,11 +231,12 @@ fn main() -> ExitCode {
         Command::Check { drive, passes, length, yes, include_fixed } => {
             commands::check::run(&commands::check::Args { drive, passes, length, yes, include_fixed })
         }
-        Command::Format { target, label, scheme, yes, include_fixed, size, freedos, keyboard } => {
+        Command::Format { target, label, scheme, file_system, yes, include_fixed, size, freedos, keyboard } => {
             commands::format::run(&commands::format::Args {
                 target,
                 label,
                 scheme: scheme.into(),
+                file_system: file_system.into(),
                 yes,
                 include_fixed,
                 size,
@@ -227,8 +247,8 @@ fn main() -> ExitCode {
         Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, file_system, size, windows } => {
             let file_system = match file_system {
                 FileSystem::Auto => None,
-                FileSystem::Fat32 => Some(urbformat_jobs::IsoFileSystem::Fat32),
-                FileSystem::Ntfs => Some(urbformat_jobs::IsoFileSystem::Ntfs),
+                FileSystem::Fat32 => Some(urbformat_jobs::FileSystem::Fat32),
+                FileSystem::Ntfs => Some(urbformat_jobs::FileSystem::Ntfs),
             };
             let mode = match mode {
                 Mode::Auto => None,

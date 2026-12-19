@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{
-    FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, NtfsWriter, PartitionSlice, TreeReader, TreeWriter, fat_label,
+    FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
 };
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
@@ -21,6 +21,7 @@ use urbformat_core::{secureboot, syslinux, windows};
 use urbformat_core::progress::{CancelToken, Progress};
 
 use crate::bios::{self, BiosBoot};
+use crate::file_system::FileSystem;
 use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
 use crate::error::During;
@@ -33,33 +34,13 @@ const OVERHEAD_PERCENT: u64 = 3;
 /// NTFS needs room for $LogFile (up to 64 MiB), the MFT and the other system files.
 const NTFS_OVERHEAD: u64 = 80 * 1024 * 1024;
 /// NTFS labels are limited to 32 characters.
-const NTFS_MAX_LABEL: usize = 32;
 const UEFI_LOADERS: [&str; 4] = ["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/BOOTIA32.EFI", "EFI/BOOT/BOOTAA64.EFI", "EFI/BOOT/BOOTRISCV64.EFI"];
 
-/// File system of the stick in ISO mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum IsoFileSystem {
-    Fat32,
-    Ntfs,
-}
-
-impl IsoFileSystem {
-    /// NTFS for Windows media and for files FAT32 cannot hold, FAT32 otherwise.
-    /// FAT32 is the default because every firmware starts from it directly.
-    pub fn choose(tree: &Tree) -> Self {
-        let too_large = tree.entries.iter().any(|e| !e.is_dir && e.size > FAT32_MAX_FILE_SIZE);
-        if too_large || windows::detect(tree).is_some() { IsoFileSystem::Ntfs } else { IsoFileSystem::Fat32 }
-    }
-}
-
-impl std::fmt::Display for IsoFileSystem {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            IsoFileSystem::Fat32 => "FAT32",
-            IsoFileSystem::Ntfs => "NTFS",
-        })
-    }
+/// NTFS for Windows media and for files FAT32 cannot hold, FAT32 otherwise.
+/// FAT32 is the default because every firmware starts from it directly.
+pub fn choose_file_system(tree: &Tree) -> FileSystem {
+    let too_large = tree.entries.iter().any(|e| !e.is_dir && e.size > FAT32_MAX_FILE_SIZE);
+    if too_large || windows::detect(tree).is_some() { FileSystem::Ntfs } else { FileSystem::Fat32 }
 }
 
 #[derive(Debug, Clone)]
@@ -67,8 +48,8 @@ pub struct IsoJob {
     pub image: PathBuf,
     pub target: Target,
     pub scheme: PartitionScheme,
-    /// Chosen from the ISO if `None`, see `IsoFileSystem::choose`.
-    pub file_system: Option<IsoFileSystem>,
+    /// Chosen from the ISO if `None`, see `choose_file_system`.
+    pub file_system: Option<FileSystem>,
     /// Volume label, the label of the ISO if `None`.
     pub label: Option<String>,
     pub verify: bool,
@@ -84,7 +65,7 @@ pub struct IsoReport {
     /// Bytes of file contents copied.
     pub written: u64,
     pub label: String,
-    pub file_system: Option<IsoFileSystem>,
+    pub file_system: Option<FileSystem>,
     /// Whether the ISO contains a UEFI boot loader.
     pub uefi_bootable: bool,
     /// Why the stick does not boot via BIOS, `None` if it does.
@@ -101,7 +82,7 @@ pub struct IsoReport {
 #[serde(rename_all = "camelCase")]
 pub struct IsoBootSupport {
     /// File system the stick gets unless the user picks another.
-    pub file_system: IsoFileSystem,
+    pub file_system: FileSystem,
     /// Windows installation medium, gets NTFS with UEFI:NTFS.
     pub windows: bool,
     /// A file is larger than 4 GB, FAT32 is not possible.
@@ -141,7 +122,7 @@ fn revoked_loaders<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Resul
 pub fn iso_boot_support(image: &std::path::Path) -> Result<IsoBootSupport> {
     let mut iso = IsoReader::open(BufReader::new(File::open(image)?))?;
     let tree = iso.tree()?;
-    let file_system = IsoFileSystem::choose(&tree);
+    let file_system = choose_file_system(&tree);
     let bios_unsupported = bios::plan(&mut iso, &tree, file_system)?.reason();
     let revoked_loaders = revoked_loaders(&mut iso, &tree)?;
     Ok(IsoBootSupport {
@@ -159,10 +140,10 @@ fn has_uefi_loader(tree: &Tree) -> bool {
 }
 
 /// Partitions of the stick: the data partition, on NTFS plus UEFI:NTFS behind it.
-fn partition_specs(file_system: IsoFileSystem, label: &str) -> Vec<PartitionSpec> {
+fn partition_specs(file_system: FileSystem, label: &str) -> Vec<PartitionSpec> {
     match file_system {
-        IsoFileSystem::Fat32 => vec![PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.to_string() }],
-        IsoFileSystem::Ntfs => vec![
+        FileSystem::Fat32 => vec![PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.to_string() }],
+        FileSystem::Ntfs => vec![
             PartitionSpec { kind: PartitionType::Ntfs, size: None, name: label.to_string() },
             PartitionSpec {
                 kind: PartitionType::EfiSystem,
@@ -219,18 +200,15 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
     let mut iso = IsoReader::open(BufReader::new(File::open(&job.image)?))?;
     let tree = iso.tree()?;
-    let file_system = job.file_system.unwrap_or_else(|| IsoFileSystem::choose(&tree));
-    if file_system == IsoFileSystem::Fat32 {
+    let file_system = job.file_system.unwrap_or_else(|| choose_file_system(&tree));
+    if file_system == FileSystem::Fat32 {
         if let Some(big) = tree.entries.iter().find(|e| !e.is_dir && e.size > FAT32_MAX_FILE_SIZE) {
             return Err(JobError::Refused(format!("{} is larger than 4 GB and does not fit on FAT32, use NTFS", big.path_string())));
         }
     }
     let iso_label = iso.volume_label().to_string();
     let wanted_label = job.label.as_deref().unwrap_or(&iso_label);
-    let label = match file_system {
-        IsoFileSystem::Fat32 => fat_label(wanted_label),
-        IsoFileSystem::Ntfs => wanted_label.chars().take(NTFS_MAX_LABEL).collect(),
-    };
+    let label = file_system.label(wanted_label);
     let mut patches = label_patches(&mut iso, &tree, &iso_label, &label)?;
     let bios_boot = bios::plan(&mut iso, &tree, file_system)?;
     let answer_file = match windows::detect(&tree) {
@@ -260,7 +238,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     };
     let total = tree.total_file_size();
     let mut needed = total * (100 + OVERHEAD_PERCENT) / 100 + 2 * 1024 * 1024;
-    if file_system == IsoFileSystem::Ntfs {
+    if file_system == FileSystem::Ntfs {
         needed += NTFS_OVERHEAD + tree.entries.len() as u64 * 1024 + windows::UEFI_NTFS_IMAGE.len() as u64;
     }
     if needed > capacity {
@@ -286,7 +264,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
 
     match file_system {
-        IsoFileSystem::Fat32 => {
+        FileSystem::Fat32 => {
             let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
             let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
             copy_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
@@ -301,7 +279,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
             }
             volume.finish()?;
         }
-        IsoFileSystem::Ntfs => {
+        FileSystem::Ntfs => {
             {
                 let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
                 let mut volume = NtfsWriter::new(&mut slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
@@ -329,12 +307,12 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         }
         let mut device = AlignedDevice::new(&mut file, capacity, DEFAULT_BLOCK);
         match file_system {
-            IsoFileSystem::Fat32 => {
+            FileSystem::Fat32 => {
                 let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
                 let mut volume = FatReader::open(slice)?;
                 verify_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
             }
-            IsoFileSystem::Ntfs => {
+            FileSystem::Ntfs => {
                 {
                     let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
                     let mut volume = NtfsReader::open(slice)?;

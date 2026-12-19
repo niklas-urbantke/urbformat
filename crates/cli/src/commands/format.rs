@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Formats a drive with one FAT32 partition, empty or with FreeDOS.
+//! Formats a drive with one partition, empty (FAT32 or NTFS) or with FreeDOS.
 
 use std::path::PathBuf;
 
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_jobs::{FormatBoot, FormatJob};
+use urbformat_jobs::{FileSystem, FormatBoot, FormatJob};
 
 use super::write::PhaseDisplay;
 
@@ -13,6 +13,7 @@ pub struct Args {
     pub target: PathBuf,
     pub label: String,
     pub scheme: PartitionScheme,
+    pub file_system: FileSystem,
     pub yes: bool,
     pub include_fixed: bool,
     pub size: Option<u64>,
@@ -28,6 +29,7 @@ pub fn run(args: &Args) -> super::Result {
         target,
         scheme: args.scheme,
         label: args.label.clone(),
+        file_system: args.file_system,
         include_fixed: args.include_fixed,
         file_size: args.size,
         boot: if args.freedos {
@@ -44,6 +46,6 @@ pub fn run(args: &Args) -> super::Result {
     })?;
     display.finish();
     let extra = if args.freedos { " and FreeDOS" } else { "" };
-    println!("Formatted {name} with FAT32{extra}, label {label}.");
+    println!("Formatted {name} with {}{extra}, label {label}.", args.file_system);
     Ok(())
 }

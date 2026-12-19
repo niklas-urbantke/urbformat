@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Formats a drive with one FAT32 partition: empty and not bootable, the
-//! most common use of a USB stick, or with FreeDOS for BIOS updates and
-//! firmware tools.
+//! Formats a drive with one partition: empty and not bootable, the most
+//! common use of a USB stick (FAT32 or NTFS), or FAT32 with FreeDOS for BIOS
+//! updates and firmware tools.
 
 use std::io::Write;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::bootcode::NOT_BOOTABLE_DRIVE;
 use urbformat_core::{freedos, syslinux};
-use urbformat_core::filesystem::{Fat32Writer, PartitionSlice, fat_label};
-use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType};
+use urbformat_core::filesystem::{Fat32Writer, NtfsWriter, PartitionSlice};
+use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec};
 use urbformat_core::progress::CancelToken;
 
+use crate::file_system::FileSystem;
 use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
 use crate::{JobError, JobProgress, Phase, Result};
@@ -30,18 +31,22 @@ pub struct FormatJob {
     pub target: Target,
     pub scheme: PartitionScheme,
     pub label: String,
+    pub file_system: FileSystem,
     pub include_fixed: bool,
     /// Size of the image file to create when the target is a file.
     pub file_size: Option<u64>,
     pub boot: FormatBoot,
 }
 
-/// Returns the label as written (adjusted to the FAT rules).
+/// Returns the label as written (adjusted to the rules of the file system).
 pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> Result<String> {
     on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
     if job.boot != FormatBoot::None && job.scheme != PartitionScheme::Mbr {
         // DOS kennt keine GPT, das BIOS startet es nur von einer MBR-Partition.
         return Err(JobError::Refused("FreeDOS needs the MBR partition scheme".into()));
+    }
+    if job.boot != FormatBoot::None && job.file_system != FileSystem::Fat32 {
+        return Err(JobError::Refused("FreeDOS needs FAT32".into()));
     }
     let opened = target::open(&job.target, job.include_fixed, false)?;
     let mut file = opened.file;
@@ -56,9 +61,9 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
     cancel.check()?;
 
     on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
-    let label = fat_label(&job.label);
+    let label = job.file_system.label(&job.label);
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
-    let spec = PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.clone() };
+    let spec = PartitionSpec { kind: job.file_system.partition_type(), size: None, name: label.clone() };
     let mut layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
     layout.mbr_code = match job.boot {
         FormatBoot::None => MbrCode::Message(NOT_BOOTABLE_DRIVE),
@@ -68,13 +73,20 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
     {
         let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);
         layout.write(&mut device)?;
-        let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
+        let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
         let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
-        let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
-        if let FormatBoot::FreeDos { keyboard } = &job.boot {
-            freedos::install_on(&mut volume, keyboard.as_deref())?;
+        match job.file_system {
+            FileSystem::Fat32 => {
+                let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
+                if let FormatBoot::FreeDos { keyboard } = &job.boot {
+                    freedos::install_on(&mut volume, keyboard.as_deref())?;
+                }
+                volume.finish()?;
+            }
+            FileSystem::Ntfs => {
+                NtfsWriter::new(&mut slice, placement.size, sector_size as u32, &label, hidden_sectors)?.finish()?;
+            }
         }
-        volume.finish()?;
         device.flush()?;
     }
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
@@ -85,7 +97,7 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
 #[cfg(test)]
 mod tests {
     use super::*;
-    use urbformat_core::filesystem::FatReader;
+    use urbformat_core::filesystem::{FatReader, NtfsReader};
 
     #[test]
     fn creates_an_empty_fat32_volume() {
@@ -94,6 +106,7 @@ mod tests {
             target: Target::File(out.path().into()),
             scheme: PartitionScheme::Mbr,
             label: "Meine Daten".into(),
+            file_system: FileSystem::Fat32,
             include_fixed: false,
             file_size: Some(64 * 1024 * 1024),
             boot: FormatBoot::None,
@@ -115,6 +128,7 @@ mod tests {
             target: Target::File(out.path().into()),
             scheme: PartitionScheme::Gpt,
             label: "FREEDOS".into(),
+            file_system: FileSystem::Fat32,
             include_fixed: false,
             file_size: Some(64 * 1024 * 1024),
             boot: FormatBoot::FreeDos { keyboard: Some("de".into()) },
@@ -129,5 +143,31 @@ mod tests {
         reader.read_file(&["AUTOEXEC.BAT".to_string()], &mut |data| Ok(std::io::copy(data, &mut autoexec).map(|_| ())?)).unwrap();
         assert!(String::from_utf8(autoexec).unwrap().contains("KEYB DE"));
         assert!(reader.list("LOCALE").unwrap().iter().any(|name| name == "KEYB.EXE"));
+    }
+
+    #[test]
+    fn creates_an_empty_ntfs_volume() {
+        let out = tempfile::NamedTempFile::new().unwrap();
+        let mut job = FormatJob {
+            target: Target::File(out.path().into()),
+            scheme: PartitionScheme::Gpt,
+            label: "Große Daten".into(),
+            file_system: FileSystem::Ntfs,
+            include_fixed: false,
+            file_size: Some(64 * 1024 * 1024),
+            boot: FormatBoot::FreeDos { keyboard: None },
+        };
+        assert!(run_format(&job, &CancelToken::new(), &mut |_| {}).is_err(), "FreeDOS needs FAT32");
+        job.boot = FormatBoot::None;
+        assert_eq!(run_format(&job, &CancelToken::new(), &mut |_| {}).unwrap(), "Große Daten");
+        let mut disk = std::fs::OpenOptions::new().read(true).write(true).open(out.path()).unwrap();
+        // GPT: erste Partition ab 1 MiB, am Ende bleibt Platz für die Sicherung der Tabelle.
+        let slice = PartitionSlice::new(&mut disk, 1024 * 1024, 62 * 1024 * 1024).unwrap();
+        let mut reader = NtfsReader::open(slice).unwrap();
+        assert_eq!(reader.volume_label().unwrap(), "Große Daten");
+        // Im Wurzelverzeichnis stehen nur die Systemdateien ($MFT, $Bitmap, ...) und "." selbst.
+        let names = reader.list(&[]).unwrap();
+        assert!(names.iter().any(|name| name == "$MFT"));
+        assert!(names.iter().all(|name| name.starts_with('$') || name == "."), "{names:?}");
     }
 }

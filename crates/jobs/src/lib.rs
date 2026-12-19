@@ -11,6 +11,7 @@ mod bios;
 mod check;
 mod dd;
 mod error;
+mod file_system;
 mod format;
 mod iso;
 mod syncing;
@@ -20,8 +21,9 @@ pub use backup::{BackupJob, run_backup};
 pub use check::{CheckJob, MAX_PASSES, run_check};
 pub use dd::{DdJob, run_dd};
 pub use error::{JobError, Result};
+pub use file_system::FileSystem;
 pub use format::{FormatBoot, FormatJob, run_format};
-pub use iso::{IsoBootSupport, IsoFileSystem, IsoJob, IsoReport, RevokedLoader, iso_boot_support, run_iso};
+pub use iso::{IsoBootSupport, IsoJob, IsoReport, RevokedLoader, iso_boot_support, run_iso};
 pub use target::Target;
 
 use serde::Serialize;
