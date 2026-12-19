@@ -8,6 +8,7 @@
 pub mod aligned;
 pub mod bootcode;
 pub mod error;
+pub mod freedos;
 pub mod filesystem;
 pub mod hash;
 pub mod image;
