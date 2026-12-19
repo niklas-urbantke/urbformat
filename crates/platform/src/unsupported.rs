@@ -17,6 +17,10 @@ pub fn open_for_write(_device: &Device) -> Result<File> {
     Err(Error::Unsupported("writing to drives"))
 }
 
+pub fn open_for_read(_device: &Device) -> Result<File> {
+    Err(Error::Unsupported("reading drives"))
+}
+
 pub fn drop_caches(_file: &File) -> Result<()> {
     Ok(())
 }

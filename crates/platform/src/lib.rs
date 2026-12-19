@@ -55,6 +55,19 @@ pub fn open_for_write(device: &Device, include_fixed: bool) -> Result<File> {
     imp::open_for_write(&current)
 }
 
+/// Opens a drive for reading only. Any drive may be read, also the system
+/// drive, because reading changes nothing.
+pub fn open_for_read(device: &Device) -> Result<File> {
+    let current = list_devices()?
+        .into_iter()
+        .find(|d| d.path == device.path)
+        .ok_or_else(|| Error::DeviceGone(device.path.display().to_string()))?;
+    if !current.same_hardware(device) {
+        return Err(Error::DeviceChanged(device.path.display().to_string()));
+    }
+    imp::open_for_read(&current)
+}
+
 /// Drops cached data of the drive, so that verifying reads from the hardware
 /// instead of from memory. Call after syncing.
 pub fn drop_caches(file: &File) -> Result<()> {

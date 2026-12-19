@@ -6,11 +6,17 @@
 //! crate puts both together in the right order, so that the command line and
 //! the graphical interface behave exactly the same.
 
+mod backup;
 mod dd;
 mod error;
+mod iso;
+mod target;
 
-pub use dd::{DdJob, Target, run_dd};
+pub use backup::{BackupJob, run_backup};
+pub use dd::{DdJob, run_dd};
 pub use error::{JobError, Result};
+pub use iso::{IsoJob, IsoReport, run_iso};
+pub use target::Target;
 
 use serde::Serialize;
 use urbformat_core::progress::Progress;
@@ -20,9 +26,11 @@ use urbformat_core::progress::Progress;
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
     Preparing,
+    Formatting,
     Writing,
     Syncing,
     Verifying,
+    Reading,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

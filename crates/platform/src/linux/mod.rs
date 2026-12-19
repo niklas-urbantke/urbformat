@@ -59,6 +59,17 @@ pub fn open_for_write(device: &Device) -> Result<File> {
     open_directly(device)
 }
 
+pub fn open_for_read(device: &Device) -> Result<File> {
+    if !running_as_root() && udisks::available() {
+        return udisks::open_device_read_only(&kernel_name(device)?);
+    }
+    let path = device.path.display().to_string();
+    File::open(&device.path).map_err(|error| match error.raw_os_error() {
+        Some(libc::EACCES) | Some(libc::EPERM) => Error::PermissionDenied(path),
+        _ => Error::Io(error),
+    })
+}
+
 fn running_as_root() -> bool {
     // SAFETY: geteuid hat keine Vorbedingungen und kann nicht fehlschlagen.
     unsafe { libc::geteuid() == 0 }

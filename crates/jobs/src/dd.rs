@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! DD mode: writes an image 1:1 to a drive or into a file.
 
-use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
 
 use urbformat_core::image;
 use urbformat_core::progress::CancelToken;
 use urbformat_core::source::ImageSource;
 use urbformat_core::write::{self, WriteOptions};
-use urbformat_platform::Device;
 
+use crate::target::{self, Target};
 use crate::{JobError, JobProgress, Phase, Result};
-
-#[derive(Debug, Clone)]
-pub enum Target {
-    Device(Device),
-    File(PathBuf),
-}
 
 #[derive(Debug, Clone)]
 pub struct DdJob {
@@ -39,12 +32,12 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
     }
     on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
 
-    let (mut file, options) = match &job.target {
-        Target::Device(device) => open_device(device, job.include_fixed)?,
-        Target::File(path) => {
-            let file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(path)?;
-            (file, WriteOptions::default())
-        }
+    let target = target::open(&job.target, job.include_fixed, true)?;
+    let mut file = target.file;
+    let options = if job.target.is_device() {
+        WriteOptions { capacity: target.capacity, sector_size: target.sector_size, wipe_tail: true }
+    } else {
+        WriteOptions::default()
     };
     cancel.check()?;
 
@@ -57,7 +50,7 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
     file.sync_all()?;
 
     if job.verify {
-        if matches!(job.target, Target::Device(_)) {
+        if job.target.is_device() {
             // Sonst käme die Prüfung aus dem Zwischenspeicher statt von der Hardware.
             urbformat_platform::drop_caches(&file)?;
         }
@@ -67,24 +60,6 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
     }
     Ok(written)
 }
-
-fn open_device(device: &Device, include_fixed: bool) -> Result<(File, WriteOptions)> {
-    if !device.is_candidate(include_fixed) {
-        let reason = if device.is_system {
-            "it holds the running system"
-        } else {
-            "it is a fixed drive or external hard disk"
-        };
-        return Err(JobError::Refused(format!("refusing to write to {}: {reason}", device.display_name())));
-    }
-    if !device.mountpoints.is_empty() {
-        urbformat_platform::unmount(device)?;
-    }
-    let file = urbformat_platform::open_for_write(device, include_fixed)?;
-    let options = WriteOptions { capacity: Some(device.size), sector_size: Some(device.sector_size), wipe_tail: true };
-    Ok((file, options))
-}
-
 
 #[cfg(test)]
 mod tests {

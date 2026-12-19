@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! ISO mode: creates a partition with a FAT32 file system and copies the
+//! files of the ISO onto it. Unlike DD mode the stick stays writable and
+//! usable as a normal drive, and it also works for ISOs without a partition
+//! table of their own.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, BufReader, Read, Write};
+use std::path::PathBuf;
+
+use urbformat_core::filesystem::{FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, PartitionSlice, TreeWriter, fat_label};
+use urbformat_core::iso9660::{Entry, IsoReader, Tree};
+use urbformat_core::partition::{Layout, PartitionScheme, PartitionSpec, PartitionType};
+use urbformat_core::progress::{CancelToken, Progress};
+
+use crate::target::{self, Target};
+use crate::{JobError, JobProgress, Phase, Result};
+
+/// Boot configuration files larger than this are not searched for the label.
+const MAX_CONFIG_SIZE: u64 = 256 * 1024;
+/// Rough room for FAT tables and cluster slack on top of the file sizes.
+const OVERHEAD_PERCENT: u64 = 3;
+const UEFI_LOADERS: [&str; 4] = ["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/BOOTIA32.EFI", "EFI/BOOT/BOOTAA64.EFI", "EFI/BOOT/BOOTRISCV64.EFI"];
+
+#[derive(Debug, Clone)]
+pub struct IsoJob {
+    pub image: PathBuf,
+    pub target: Target,
+    pub scheme: PartitionScheme,
+    /// Volume label, the label of the ISO if `None`.
+    pub label: Option<String>,
+    pub verify: bool,
+    pub include_fixed: bool,
+    /// Size of the image file to create when the target is a file.
+    pub file_size: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct IsoReport {
+    /// Bytes of file contents copied.
+    pub written: u64,
+    pub label: String,
+    /// Whether the ISO contains a UEFI boot loader.
+    pub uefi_bootable: bool,
+    pub skipped_symlinks: Vec<String>,
+    /// Boot configuration files in which the label was adjusted.
+    pub patched_files: Vec<String>,
+}
+
+pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> Result<IsoReport> {
+    on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
+    let mut iso = IsoReader::open(BufReader::new(File::open(&job.image)?))?;
+    let tree = iso.tree()?;
+    if let Some(big) = tree.entries.iter().find(|e| !e.is_dir && e.size > FAT32_MAX_FILE_SIZE) {
+        return Err(JobError::Refused(format!(
+            "{} is larger than 4 GB and does not fit on FAT32 (NTFS support follows)",
+            big.path_string()
+        )));
+    }
+    let iso_label = iso.volume_label().to_string();
+    let label = fat_label(job.label.as_deref().unwrap_or(&iso_label));
+    let patches = label_patches(&mut iso, &tree, &iso_label, &label)?;
+
+    let opened = target::open(&job.target, job.include_fixed, false)?;
+    let mut file = opened.file;
+    let capacity = match (opened.capacity, job.file_size) {
+        (Some(capacity), _) => capacity,
+        (None, Some(size)) => {
+            file.set_len(size)?;
+            size
+        }
+        (None, None) => return Err(JobError::Refused("the size of the image file to create is missing".into())),
+    };
+    let needed = tree.total_file_size() * (100 + OVERHEAD_PERCENT) / 100 + 2 * 1024 * 1024;
+    if needed > capacity {
+        return Err(urbformat_core::Error::TargetTooSmall { needed, available: capacity }.into());
+    }
+    cancel.check()?;
+
+    on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
+    let sector_size = u64::from(opened.sector_size.unwrap_or(512));
+    let spec = PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.clone() };
+    let layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
+    layout.write(&mut file)?;
+    let placement = layout.partitions[0].1;
+
+    let total = tree.total_file_size();
+    {
+        let slice = PartitionSlice::new(&mut file, placement.offset, placement.size)?;
+        let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
+        let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
+        let mut done = 0;
+        on_progress(JobProgress::new(Phase::Writing, Progress { done, total: Some(total) }));
+        for entry in &tree.entries {
+            cancel.check()?;
+            if entry.is_dir {
+                volume.create_dir(&entry.path)?;
+                continue;
+            }
+            let patched = patches.get(&entry.path_string());
+            let size = patched.map_or(entry.size, |contents| contents.len() as u64);
+            volume.write_file(&entry.path, size, &mut |output| {
+                match patched {
+                    Some(contents) => output.write_all(contents)?,
+                    None => iso.copy_file(entry, output, cancel, &mut |chunk| {
+                        done += chunk;
+                        on_progress(JobProgress::new(Phase::Writing, Progress { done, total: Some(total) }));
+                    })?,
+                }
+                Ok(())
+            })?;
+            if patched.is_some() {
+                done += entry.size;
+            }
+        }
+        volume.finish()?;
+    }
+
+    on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
+    file.sync_all()?;
+
+    if job.verify {
+        if job.target.is_device() {
+            urbformat_platform::drop_caches(&file)?;
+        }
+        let slice = PartitionSlice::new(&mut file, placement.offset, placement.size)?;
+        let mut volume = FatReader::open(slice)?;
+        verify_tree(&mut iso, &tree, &patches, &mut volume, cancel, on_progress)?;
+    }
+
+    Ok(IsoReport {
+        written: total,
+        label,
+        uefi_bootable: UEFI_LOADERS.iter().any(|path| tree.find(path).is_some()),
+        skipped_symlinks: tree.skipped_symlinks.clone(),
+        patched_files: patches.keys().cloned().collect(),
+    })
+}
+
+/// Boot menus often find their files by the volume label (e.g. archisolabel=
+/// or CDLABEL=). If the FAT label differs from the ISO label, the
+/// configuration files get the new label, as Rufus does it.
+fn label_patches<R: Read + io::Seek>(
+    iso: &mut IsoReader<R>,
+    tree: &Tree,
+    iso_label: &str,
+    new_label: &str,
+) -> Result<HashMap<String, Vec<u8>>> {
+    let mut patches = HashMap::new();
+    if iso_label.is_empty() || iso_label == new_label {
+        return Ok(patches);
+    }
+    for entry in tree.entries.iter().filter(|e| is_boot_config(e)) {
+        let contents = iso.read_file(entry)?;
+        if let Some(patched) = replace_label(&contents, iso_label, new_label) {
+            patches.insert(entry.path_string(), patched);
+        }
+    }
+    Ok(patches)
+}
+
+fn is_boot_config(entry: &Entry) -> bool {
+    let name = entry.path.last().map(|n| n.to_ascii_lowercase()).unwrap_or_default();
+    !entry.is_dir && entry.size <= MAX_CONFIG_SIZE && (name.ends_with(".cfg") || name.ends_with(".conf"))
+}
+
+/// Replaces the label, also in the escaped form GRUB uses for spaces.
+fn replace_label(contents: &[u8], old: &str, new: &str) -> Option<Vec<u8>> {
+    let text = String::from_utf8_lossy(contents);
+    let escaped_old = old.replace(' ', "\\x20");
+    let escaped_new = new.replace(' ', "\\x20");
+    if !text.contains(old) && !text.contains(&escaped_old) {
+        return None;
+    }
+    Some(text.replace(old, new).replace(&escaped_old, &escaped_new).into_bytes())
+}
+
+fn verify_tree<R: Read + io::Seek, D: Read + Write + io::Seek>(
+    iso: &mut IsoReader<R>,
+    tree: &Tree,
+    patches: &HashMap<String, Vec<u8>>,
+    volume: &mut FatReader<'_, D>,
+    cancel: &CancelToken,
+    on_progress: &mut dyn FnMut(JobProgress),
+) -> Result<()> {
+    let total = tree.total_file_size();
+    let mut done = 0;
+    for entry in tree.entries.iter().filter(|e| !e.is_dir) {
+        volume.read_file(&entry.path, &mut |stored| {
+            let mut comparer = Comparer { stored, offset: 0, buffer: Vec::new() };
+            match patches.get(&entry.path_string()) {
+                Some(contents) => comparer.write_all(contents)?,
+                None => iso.copy_file(entry, &mut comparer, cancel, &mut |chunk| {
+                    done += chunk;
+                    on_progress(JobProgress::new(Phase::Verifying, Progress { done, total: Some(total) }));
+                })?,
+            }
+            comparer.expect_end()
+        })
+        .map_err(|e| JobError::Refused(format!("verification of {} failed: {e}", entry.path_string())))?;
+    }
+    Ok(())
+}
+
+/// Compares everything written to it with the stored file.
+struct Comparer<'a> {
+    stored: &'a mut dyn Read,
+    offset: u64,
+    buffer: Vec<u8>,
+}
+
+impl Comparer<'_> {
+    fn expect_end(&mut self) -> urbformat_core::Result<()> {
+        let mut extra = [0u8; 1];
+        if self.stored.read(&mut extra)? != 0 {
+            return Err(urbformat_core::Error::VerifyMismatch { offset: self.offset });
+        }
+        Ok(())
+    }
+}
+
+impl Write for Comparer<'_> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.buffer.resize(data.len(), 0);
+        self.stored.read_exact(&mut self.buffer)?;
+        if self.buffer != data {
+            let position = self.buffer.iter().zip(data).position(|(a, b)| a != b).unwrap_or(0);
+            return Err(io::Error::other(format!("content differs at byte {}", self.offset + position as u64)));
+        }
+        self.offset += data.len() as u64;
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replaces_plain_and_escaped_labels() {
+        let config = b"linux /vmlinuz archisolabel=Arch Linux\nsearch --label Arch\\x20Linux\n";
+        let patched = replace_label(config, "Arch Linux", "ARCH LINUX").unwrap();
+        assert_eq!(
+            String::from_utf8(patched).unwrap(),
+            "linux /vmlinuz archisolabel=ARCH LINUX\nsearch --label ARCH\\x20LINUX\n"
+        );
+        assert_eq!(replace_label(b"nothing", "Arch", "ARCH"), None);
+    }
+
+    #[test]
+    fn comparer_finds_differences_and_missing_data() {
+        let stored = b"hello world".to_vec();
+        let mut reader = stored.as_slice();
+        let mut comparer = Comparer { stored: &mut reader, offset: 0, buffer: Vec::new() };
+        comparer.write_all(b"hello").unwrap();
+        assert!(comparer.expect_end().is_err());
+        let mut reader = stored.as_slice();
+        let mut comparer = Comparer { stored: &mut reader, offset: 0, buffer: Vec::new() };
+        let error = comparer.write_all(b"hellO").unwrap_err();
+        assert!(error.to_string().contains("byte 4"));
+    }
+}

@@ -8,7 +8,7 @@ mod progress_bar;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(name = "urbformat", version, about = "Create bootable USB drives")]
@@ -34,7 +34,17 @@ enum Command {
         #[arg(short, long, value_delimiter = ',')]
         algorithm: Vec<String>,
     },
-    /// Write an image 1:1 to a drive or file (DD mode)
+    /// Save a drive as a raw image file (DD image)
+    Backup {
+        /// Drive to read, e.g. /dev/sdb
+        drive: PathBuf,
+        /// Image file to create
+        output: PathBuf,
+        /// Read only the first part of the drive, e.g. 256M
+        #[arg(long, value_parser = parse_size)]
+        length: Option<u64>,
+    },
+    /// Write an image to a drive or image file
     Write {
         image: PathBuf,
         /// Drive (e.g. /dev/sdb) or output file
@@ -51,7 +61,46 @@ enum Command {
         /// Write even if the image does not look suitable for DD mode
         #[arg(long)]
         force: bool,
+        /// How to write: auto picks DD mode for hybrid ISOs and disk images,
+        /// ISO mode for other ISOs
+        #[arg(long, value_enum, default_value_t = Mode::Auto)]
+        mode: Mode,
+        /// Partition scheme in ISO mode
+        #[arg(long, value_enum, default_value_t = Scheme::Mbr)]
+        scheme: Scheme,
+        /// Volume label in ISO mode (default: label of the ISO)
+        #[arg(long)]
+        label: Option<String>,
+        /// Size of a new image file in ISO mode, e.g. 8G or 512M
+        #[arg(long, value_parser = parse_size)]
+        size: Option<u64>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Mode {
+    Auto,
+    Dd,
+    Iso,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Scheme {
+    Mbr,
+    Gpt,
+}
+
+/// Size with optional suffix K, M, G or T (powers of 1024).
+fn parse_size(text: &str) -> Result<u64, String> {
+    let text = text.trim();
+    let (number, factor) = match text.chars().last().map(|c| c.to_ascii_uppercase()) {
+        Some('K') => (&text[..text.len() - 1], 1u64 << 10),
+        Some('M') => (&text[..text.len() - 1], 1 << 20),
+        Some('G') => (&text[..text.len() - 1], 1 << 30),
+        Some('T') => (&text[..text.len() - 1], 1 << 40),
+        _ => (text, 1),
+    };
+    number.parse::<u64>().ok().and_then(|n| n.checked_mul(factor)).ok_or_else(|| format!("invalid size: {text}"))
 }
 
 fn main() -> ExitCode {
@@ -59,8 +108,20 @@ fn main() -> ExitCode {
         Command::List { all } => commands::list::run(all),
         Command::Inspect { image } => commands::inspect::run(&image),
         Command::Hash { file, algorithm } => commands::hash::run(&file, &algorithm),
-        Command::Write { image, target, verify, yes, include_fixed, force } => {
-            commands::write::run(&commands::write::Args { image, target, verify, yes, include_fixed, force })
+        Command::Backup { drive, output, length } => commands::backup::run(&drive, &output, length),
+        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, size } => {
+            let mode = match mode {
+                Mode::Auto => None,
+                Mode::Dd => Some(commands::write::WriteMode::Dd),
+                Mode::Iso => Some(commands::write::WriteMode::Iso),
+            };
+            let scheme = match scheme {
+                Scheme::Mbr => urbformat_core::partition::PartitionScheme::Mbr,
+                Scheme::Gpt => urbformat_core::partition::PartitionScheme::Gpt,
+            };
+            commands::write::run(&commands::write::Args {
+                image, target, verify, yes, include_fixed, force, mode, scheme, label, size,
+            })
         }
     };
     match result {
@@ -69,5 +130,18 @@ fn main() -> ExitCode {
             eprintln!("error: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sizes_with_suffix() {
+        assert_eq!(parse_size("512M"), Ok(512 << 20));
+        assert_eq!(parse_size("8g"), Ok(8 << 30));
+        assert_eq!(parse_size("4096"), Ok(4096));
+        assert!(parse_size("zwölf").is_err());
     }
 }

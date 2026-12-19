@@ -71,11 +71,20 @@ pub fn unmount(kernel_name: &str) -> Result<()> {
 
 /// Opens the whole drive for reading and writing with exclusive access.
 pub fn open_device(kernel_name: &str) -> Result<File> {
+    open(kernel_name, "rw", libc::O_EXCL | libc::O_CLOEXEC)
+}
+
+/// Opens the whole drive for reading only, e.g. to save it as an image.
+pub fn open_device_read_only(kernel_name: &str) -> Result<File> {
+    open(kernel_name, "r", libc::O_CLOEXEC)
+}
+
+fn open(kernel_name: &str, mode: &str, flags: i32) -> Result<File> {
     let connection = connect()?;
     let mut options: HashMap<&str, Value> = HashMap::new();
-    options.insert("flags", Value::from(libc::O_EXCL | libc::O_CLOEXEC));
+    options.insert("flags", Value::from(flags));
     let reply = connection
-        .call_method(Some(SERVICE), object_path(kernel_name)?, Some(BLOCK_INTERFACE), "OpenDevice", &("rw", options))
+        .call_method(Some(SERVICE), object_path(kernel_name)?, Some(BLOCK_INTERFACE), "OpenDevice", &(mode, options))
         .map_err(|e| udisks_error(&format!("open /dev/{kernel_name}"), e))?;
     let fd: zvariant::OwnedFd = reply
         .body()

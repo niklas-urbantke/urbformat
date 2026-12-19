@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! DD mode: writes an image 1:1 to a drive or into a file.
+//! Writes an image to a drive or into a file, in DD or ISO mode.
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use urbformat_core::image::{self, ImageKind};
+use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_jobs::{DdJob, Phase, Target};
+use urbformat_jobs::{DdJob, IsoJob, Phase, Target};
 use urbformat_platform::Device;
 
 use crate::format;
 use crate::progress_bar::ProgressBar;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteMode {
+    Dd,
+    Iso,
+}
 
 pub struct Args {
     pub image: PathBuf,
@@ -18,6 +26,20 @@ pub struct Args {
     pub yes: bool,
     pub include_fixed: bool,
     pub force: bool,
+    /// `None` picks the mode from the image.
+    pub mode: Option<WriteMode>,
+    pub scheme: PartitionScheme,
+    pub label: Option<String>,
+    pub size: Option<u64>,
+}
+
+/// Hybrid ISOs and disk images are written 1:1, because ISO mode cannot yet
+/// make them bootable on BIOS systems. Other ISOs need ISO mode.
+fn default_mode(kind: &ImageKind) -> WriteMode {
+    match kind {
+        ImageKind::Iso(info) if info.hybrid.is_none() => WriteMode::Iso,
+        _ => WriteMode::Dd,
+    }
 }
 
 pub fn run(args: &Args) -> super::Result {
@@ -38,19 +60,49 @@ pub fn run(args: &Args) -> super::Result {
         Target::File(path) => path.display().to_string(),
     };
 
-    let job = DdJob {
-        image: args.image.clone(),
-        target,
-        verify: args.verify,
-        include_fixed: args.include_fixed,
-        force: args.force,
+    let mode = match args.mode {
+        Some(mode) => mode,
+        None => default_mode(&image::inspect(&args.image)?.kind),
     };
     let mut display = PhaseDisplay::default();
-    let written = urbformat_jobs::run_dd(&job, &CancelToken::new(), &mut |p| {
-        display.update(p.phase, Progress { done: p.done, total: p.total })
-    })?;
-    display.finish();
-    println!("Wrote {} to {name}.", format::size(written));
+    let mut on_progress = |p: urbformat_jobs::JobProgress| display.update(p.phase, Progress { done: p.done, total: p.total });
+    match mode {
+        WriteMode::Dd => {
+            let job = DdJob {
+                image: args.image.clone(),
+                target,
+                verify: args.verify,
+                include_fixed: args.include_fixed,
+                force: args.force,
+            };
+            let written = urbformat_jobs::run_dd(&job, &CancelToken::new(), &mut on_progress)?;
+            display.finish();
+            println!("Wrote {} to {name} (DD mode).", format::size(written));
+        }
+        WriteMode::Iso => {
+            let job = IsoJob {
+                image: args.image.clone(),
+                target,
+                scheme: args.scheme,
+                label: args.label.clone(),
+                verify: args.verify,
+                include_fixed: args.include_fixed,
+                file_size: args.size,
+            };
+            let report = urbformat_jobs::run_iso(&job, &CancelToken::new(), &mut on_progress)?;
+            display.finish();
+            println!("Copied {} to {name} (ISO mode, label {}).", format::size(report.written), report.label);
+            if !report.uefi_bootable {
+                eprintln!("warning: the ISO contains no UEFI boot loader, the drive will most likely not boot");
+            }
+            if !report.patched_files.is_empty() {
+                eprintln!("adjusted the label in: {}", report.patched_files.join(", "));
+            }
+            if !report.skipped_symlinks.is_empty() {
+                eprintln!("left out {} symbolic links, FAT32 cannot store them", report.skipped_symlinks.len());
+            }
+        }
+    }
     Ok(())
 }
 
@@ -66,9 +118,11 @@ impl PhaseDisplay {
             self.finish();
             let label = match phase {
                 Phase::Preparing => "Preparing",
+                Phase::Formatting => "Formatting",
                 Phase::Writing => "Writing",
                 Phase::Syncing => "Syncing",
                 Phase::Verifying => "Verifying",
+                Phase::Reading => "Reading",
             };
             self.current = Some((phase, ProgressBar::new(label)));
         }
