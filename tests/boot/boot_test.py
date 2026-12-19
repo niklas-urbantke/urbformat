@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Boot tests for images and drives written by urbformat.
+
+Builds a small hybrid test ISO (BIOS via isolinux, UEFI via systemd-boot) and
+checks in QEMU whether an image boots. Each boot path prints a marker on the
+serial console, which the test waits for.
+
+Usage:
+    boot_test.py make-iso OUTPUT.iso     build the test ISO
+    boot_test.py boot IMAGE [--bios] [--uefi]
+                                         boot IMAGE as USB stick, default: both
+
+Needs (Arch package names): xorriso, syslinux, systemd, mtools, qemu-system-x86, edk2-ovmf.
+Linux only, this is a developer tool and not part of the CI.
+"""
+
+import argparse
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+# isolinux meldet sich erst auf der seriellen Konsole, wenn es seine Konfiguration
+# gelesen hat (Zeile SERIAL). Die Kennung belegt deshalb BIOS-Boot und Konfiguration.
+BIOS_MARKER = "ISOLINUX"
+UEFI_MARKER = "URBFORMAT_UEFI_OK"
+VOLUME_LABEL = "URBTEST"
+
+SYSLINUX_DIR = Path("/usr/lib/syslinux/bios")
+SYSTEMD_BOOT = Path("/usr/lib/systemd/boot/efi/systemd-bootx64.efi")
+OVMF_CODE = Path("/usr/share/edk2/x64/OVMF_CODE.4m.fd")
+OVMF_VARS = Path("/usr/share/edk2/x64/OVMF_VARS.4m.fd")
+
+ISOLINUX_CONFIG = """SERIAL 0 115200
+PROMPT 1
+TIMEOUT 0
+"""
+
+LOADER_CONFIG = "timeout menu-force\nconsole-mode keep\n"
+# systemd-boot blendet Einträge aus, die auf sich selbst zeigen. Deshalb verweist
+# der Eintrag auf eine andere EFI-Datei, die nur vorhanden sein muss.
+LINUX_STUB = Path("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
+LOADER_ENTRY = f"title {UEFI_MARKER}\nefi /EFI/test/marker.efi\n"
+
+
+def run(command, **kwargs):
+    subprocess.run(command, check=True, **kwargs)
+
+
+def add_uefi_files(root):
+    """Legt systemd-boot samt Menüeintrag unter root ab."""
+    (root / "EFI/BOOT").mkdir(parents=True, exist_ok=True)
+    shutil.copy(SYSTEMD_BOOT, root / "EFI/BOOT/BOOTX64.EFI")
+    (root / "EFI/test").mkdir(parents=True, exist_ok=True)
+    shutil.copy(LINUX_STUB, root / "EFI/test/marker.efi")
+    (root / "loader/entries").mkdir(parents=True, exist_ok=True)
+    (root / "loader/loader.conf").write_text(LOADER_CONFIG)
+    (root / "loader/entries/test.conf").write_text(LOADER_ENTRY)
+
+
+def make_efi_image(tree, path):
+    """FAT-Image für den El-Torito-UEFI-Eintrag, mit denselben Dateien wie im ISO."""
+    run(["mformat", "-C", "-T", "16384", "-i", str(path), "::"])
+    for directory in ["EFI", "EFI/BOOT", "EFI/test", "loader", "loader/entries"]:
+        run(["mmd", "-i", str(path), f"::{directory}"])
+    for file in ["EFI/BOOT/BOOTX64.EFI", "EFI/test/marker.efi", "loader/loader.conf", "loader/entries/test.conf"]:
+        run(["mcopy", "-i", str(path), str(tree / file), f"::{file}"])
+
+
+def make_iso(output):
+    with tempfile.TemporaryDirectory() as temp:
+        tree = Path(temp) / "tree"
+        (tree / "isolinux").mkdir(parents=True)
+        for name in ["isolinux.bin", "ldlinux.c32"]:
+            shutil.copy(SYSLINUX_DIR / name, tree / "isolinux" / name)
+        (tree / "isolinux/isolinux.cfg").write_text(ISOLINUX_CONFIG)
+        add_uefi_files(tree)
+        make_efi_image(tree, tree / "efiboot.img")
+        (tree / "README.TXT").write_text("urbformat boot test image\n")
+        run([
+            "xorriso", "-as", "mkisofs", "-quiet", "-o", str(output), "-V", VOLUME_LABEL, "-J", "-R",
+            "-isohybrid-mbr", str(SYSLINUX_DIR / "isohdpfx.bin"),
+            "-b", "isolinux/isolinux.bin", "-c", "isolinux/boot.cat",
+            "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table",
+            "-eltorito-alt-boot", "-e", "efiboot.img", "-no-emul-boot", "-isohybrid-gpt-basdat",
+            str(tree),
+        ])
+
+
+def boot(image, uefi, timeout=40):
+    """Startet image als USB-Stick in QEMU und wartet auf die Markierung."""
+    marker = UEFI_MARKER if uefi else BIOS_MARKER
+    with tempfile.TemporaryDirectory() as temp:
+        log = Path(temp) / "serial.log"
+        command = [
+            "qemu-system-x86_64", "-m", "256", "-display", "none", "-monitor", "none",
+            "-serial", f"file:{log}", "-no-reboot",
+            "-drive", f"file={image},format=raw,if=none,id=stick,readonly=on",
+            "-device", "qemu-xhci", "-device", "usb-storage,drive=stick,bootindex=0",
+        ]
+        if Path("/dev/kvm").exists():
+            command += ["-enable-kvm", "-cpu", "host"]
+        if uefi:
+            vars_copy = Path(temp) / "vars.fd"
+            shutil.copy(OVMF_VARS, vars_copy)
+            command += [
+                "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF_CODE}",
+                "-drive", f"if=pflash,format=raw,file={vars_copy}",
+            ]
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        found = False
+        deadline = time.monotonic() + timeout
+        try:
+            while time.monotonic() < deadline and process.poll() is None:
+                if log.exists() and marker in log.read_text(errors="replace"):
+                    found = True
+                    break
+                time.sleep(0.5)
+        finally:
+            process.kill()
+            process.wait()
+        return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    make = commands.add_parser("make-iso")
+    make.add_argument("output", type=Path)
+    boot_parser = commands.add_parser("boot")
+    boot_parser.add_argument("image", type=Path)
+    boot_parser.add_argument("--bios", action="store_true")
+    boot_parser.add_argument("--uefi", action="store_true")
+    args = parser.parse_args()
+
+    if args.command == "make-iso":
+        make_iso(args.output)
+        print(f"Test-ISO erstellt: {args.output}")
+        return 0
+
+    modes = [("BIOS", False), ("UEFI", True)]
+    if args.bios or args.uefi:
+        modes = [m for m in modes if (m[1] and args.uefi) or (not m[1] and args.bios)]
+    failed = False
+    for name, uefi in modes:
+        ok = boot(args.image, uefi)
+        print(f"{name}: {'bootet' if ok else 'FEHLER, keine Markierung gesehen'}")
+        failed |= not ok
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
