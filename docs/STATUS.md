@@ -65,11 +65,12 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - Windows-, exFAT- und Persistenz-Sticks sind nur als Image in QEMU geprüft (Windows 11 bis zum
   Desktop, Linux Mint mit Persistenz), noch nicht auf dem echten Stick und an einem echten PC.
 - Ein echter Klick in der Oberfläche bis zum Schreiben auf den Stick ist nicht automatisiert
-  getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft, die Jobs über die
-  Kommandozeile am Stick.
+  getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft (`tests/ui/serve.py`),
+  die Jobs über die Kommandozeile am Stick.
 - Oberflächentexte fest auf Deutsch, Kommandozeile auf Englisch. Übersetzungen fehlen.
-- Platzhalter-Icon, kein echtes Logo. Unter Linux fehlen dem rahmenlosen Fenster Schatten und
-  Ziehkanten.
+- Platzhalter-Icon, kein echtes Logo. Unter Linux fehlt dem rahmenlosen Fenster der Schatten;
+  die Ziehkanten sind eigene, unsichtbare Griffe (im Testaufbau geprüft, Ziehen im echten Fenster
+  noch nicht).
 - ZIP-Archive als Image werden nicht unterstützt.
 
 ## Nächster Schritt

@@ -69,6 +69,11 @@ export function toggleMaximizeWindow() {
   return getCurrentWindow().toggleMaximize();
 }
 
+/** direction: "North", "SouthEast" usw., wie Tauri sie erwartet. */
+export function startResizeWindow(direction) {
+  return getCurrentWindow().startResizeDragging(direction);
+}
+
 /** request: { devicePath, imagePath (null beim Formatieren), verify, includeFixed, mode, scheme, label, badBlockPasses } */
 export function startWrite(request) {
   return invoke("start_write", { request });
