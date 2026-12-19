@@ -21,8 +21,8 @@ const HINTS = {
   dd: "Im DD-Modus wird das Image unverändert geschrieben, Formatierungsoptionen entfallen.",
   iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
   windows: "Windows-Medium: NTFS, install.wim bleibt ganz. UEFI startet über UEFI:NTFS, auch mit Secure Boot.",
-  ntfs: "Auf NTFS startet der Stick per UEFI über UEFI:NTFS.",
-  exfat: "Auf exFAT startet der Stick nur per UEFI, über UEFI:NTFS.",
+  ntfs: "Per UEFI startet der Stick auf NTFS über UEFI:NTFS.",
+  exfat: "Per UEFI startet der Stick auf exFAT über UEFI:NTFS.",
   persistence: "Änderungen im Live-System bleiben auf einer ext3-Partition erhalten.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
@@ -51,9 +51,9 @@ function modesFor(info) {
   return [];
 }
 
-/** Zielsystem im ISO-Modus: BIOS kommt dazu, wenn das ISO per ISOLINUX 6 startet. */
+/** Zielsystem im ISO-Modus: BIOS kommt dazu, wenn der Kern einen BIOS-Start plant. */
 function isoTarget(image) {
-  return image.boot && !image.boot.biosUnsupported ? "bios-uefi" : "uefi";
+  return image.boot && !biosSupport(image, filesystemSelect.value) ? "bios-uefi" : "uefi";
 }
 
 /** Bezeichnungen: FAT erlaubt 11 Großbuchstaben, exFAT 11, NTFS 32 und ext 16 beliebige Zeichen. */
@@ -115,6 +115,15 @@ function biosReason(reason) {
   if (reason.startsWith("the ISO uses ISOLINUX")) {
     return "Das ISO nutzt eine andere ISOLINUX-Version als urbformat";
   }
+  if (reason.startsWith("the ISO uses the distribution build")) {
+    return "Das ISO nutzt ein angepasstes GRUB seiner Distribution, das zum GRUB von urbformat nicht passt. Im DD-Modus startet es auch per BIOS";
+  }
+  if (reason.startsWith("the ISO uses GRUB")) {
+    return "Das ISO nutzt eine GRUB-Version, für die urbformat keinen BIOS-Start mitbringt";
+  }
+  if (reason.startsWith("GRUB needs the MBR partition scheme")) {
+    return "GRUB braucht für den BIOS-Start das Partitionsschema MBR";
+  }
   return reason;
 }
 
@@ -174,8 +183,9 @@ function applyMode() {
   if (persistence && persistenceSize() > 0) {
     modeHint.textContent += ` ${HINTS.persistence}`;
   }
-  if (isoMode && image.boot?.biosUnsupported) {
-    modeHint.textContent += ` Kein BIOS-Start: ${biosReason(image.boot.biosUnsupported)}.`;
+  const biosProblem = isoMode && image.boot ? biosSupport(image, filesystemSelect.value) : null;
+  if (biosProblem) {
+    modeHint.textContent += ` Kein BIOS-Start: ${biosReason(biosProblem)}.`;
   }
   const revoked = image?.boot?.revokedLoaders ?? [];
   if (revoked.length > 0) {
@@ -207,30 +217,23 @@ function onFileSystemChange() {
     applyMode();
     return;
   }
-  const image = currentImage();
-  if (image?.boot) {
-    // Der BIOS-Start hängt vom Dateisystem ab: SYSLINUX braucht FAT32, BOOTMGR NTFS.
-    image.boot.biosUnsupported = biosSupport(image, filesystemSelect.value);
-  }
-  suggestLabel(image);
+  // Den BIOS-Start fürs neue Dateisystem liest applyMode über biosSupport.
+  suggestLabel(currentImage());
   applyMode();
 }
 
-/** BIOS-Start für ein vom Vorschlag abweichendes Dateisystem, wie ihn der Kern plant. */
+/** Warum kein BIOS-Start möglich ist, null wenn doch: so wie der Kern ihn
+    für dieses Dateisystem plant, GRUB zusätzlich nur mit MBR. */
 function biosSupport(image, fileSystem) {
   const boot = image.boot;
-  boot.biosByFileSystem ??= { [boot.fileSystem]: boot.biosUnsupported };
-  if (fileSystem in boot.biosByFileSystem) {
-    return boot.biosByFileSystem[fileSystem];
+  const option = (boot.biosByFileSystem ?? []).find((entry) => entry.fileSystem === fileSystem);
+  if (!option) {
+    return fileSystem === boot.fileSystem ? boot.biosUnsupported : "the ISO does not boot via ISOLINUX";
   }
-  if (fileSystem === "ntfs") {
-    return boot.windows ? null : "SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI";
+  if (option.needsMbr && partitionSelect.value === "gpt") {
+    return "GRUB needs the MBR partition scheme for BIOS boot";
   }
-  if (fileSystem === "exfat") {
-    return "there is no BIOS boot code for exFAT, the stick only starts via UEFI";
-  }
-  // FAT32 statt NTFS bei einem Windows-ISO: BOOTMGR lädt nur der NTFS-Bootcode.
-  return "the ISO does not boot via ISOLINUX";
+  return option.unsupported;
 }
 
 function onBootChange() {
@@ -289,6 +292,8 @@ export function initOptions() {
   // FAT kennt nur Großbuchstaben in der Bezeichnung.
   labelInput.addEventListener("input", applyLabelLimit);
   filesystemSelect.addEventListener("change", onFileSystemChange);
+  // GRUB startet per BIOS nur mit MBR, das Zielsystem folgt dem Schema.
+  partitionSelect.addEventListener("change", applyMode);
   persistenceInput.addEventListener("input", applyMode);
   document.addEventListener("image-change", onImageChange);
   applyMode();
