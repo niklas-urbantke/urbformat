@@ -24,6 +24,7 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
   Windows 11, ohne Microsoft-Konto und mit lokalem Konto.
 - Persistenz für Ubuntu, Linux Mint und Debian live: Änderungen im Live-System bleiben erhalten
 - FreeDOS-Sticks für BIOS-Updates und Firmware-Werkzeuge, mit Tastaturlayout nach Sprache
+- UEFI-Shell-Sticks (Shell 2.2 für x64, ARM64 und 32-Bit-UEFI)
 - Warnung vor UEFI-Bootloadern, die Secure Boot ablehnt (Sperrlisten DBX und SBAT)
 - Formatieren ohne Bootfähigkeit mit FAT32, NTFS, exFAT, ext2, ext3 oder ext4
 - Prüfung auf defekte Blöcke und gefälschte Kapazität
@@ -74,6 +75,10 @@ urbformat format /dev/sdX --label Daten --fs ntfs
 
 ```bash
 urbformat format /dev/sdX --freedos --keyboard de
+```
+
+```bash
+urbformat format /dev/sdX --uefi-shell --scheme gpt
 ```
 
 ```bash

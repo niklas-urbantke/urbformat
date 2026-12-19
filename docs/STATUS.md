@@ -28,10 +28,12 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
   in den Bootmenüs. Mit Linux Mint 22 in QEMU geprüft: Dateien aus dem Live-System landen auf der
   Partition casper-rw.
 - **FreeDOS-Sticks** (`urbformat format --freedos --keyboard de`), Tastaturlayout nach Sprache (D-016)
+- **UEFI-Shell-Sticks** (`urbformat format --uefi-shell`): Shell 2.2 für x64, ARM64 und IA32 (D-024),
+  in QEMU mit OVMF bis zur Eingabeaufforderung geprüft, mit GPT und MBR
 - **Secure-Boot-Prüfung**: alle .efi-Dateien eines ISOs gegen DBX und SBAT, Windows-Bootmanager
   zusätzlich nach ihrer Sicherheitsversion (SVN), Warnung in `urbformat inspect` und in der
   Oberfläche (D-017)
-- **Formatieren** ohne Bootfähigkeit (eine Partition mit FAT32, NTFS oder exFAT)
+- **Formatieren** ohne Bootfähigkeit (eine Partition mit FAT32, NTFS, exFAT, ext2, ext3 oder ext4)
 - **Blockprüfung**: Kapazitätsprobe gegen gefälschte Sticks, danach 1 bis 4 Durchgänge mit Testmuster
 - **Sichern** eines Laufwerks als Roh-Image oder festes VHD (`urbformat backup`, Endung .vhd; in der Oberfläche über den Knopf neben der Laufwerksauswahl)
 - **Prüfsummen** MD5, SHA-1, SHA-256, SHA-512
@@ -57,11 +59,10 @@ Oberfläche, dazu die Tests der Regelprüfung.
   starten im ISO-Modus nur per UEFI, im DD-Modus aber auch per BIOS. Mit einem echten GRUB-ISO
   passender Version ist der ganze Ablauf noch nicht getestet; geprüft ist, dass `core.img` per BIOS
   startet, die Partition liest und `normal.mod` unter `/boot/grub/i386-pc` sucht.
-- ext gibt es nur als leeres ext3 für die Persistenz, nicht zum Formatieren. exFAT startet im
-  ISO-Modus nur per UEFI (kein BIOS-Bootcode).
+- exFAT startet im ISO-Modus per BIOS nur über GRUB, sonst nur per UEFI (kein eigener Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
-- Sichern als VHDX, Grub4DOS und UEFI-Shell fehlen.
+- Sichern als VHDX und Grub4DOS fehlen.
 - Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
   Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
@@ -80,7 +81,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 1. Echte Sticks: Der Intenso-Teststick (64 GB) ist defekt, siehe unten. Mit einem anderen Stick
    Windows-, exFAT- und Persistenz-Stick schreiben und an einem PC starten.
 2. BIOS-Start mit GRUB an einem ISO mit upstream-GRUB testen
-3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, UEFI-Shell, Übersetzungen
+3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, Übersetzungen, Sichern als VHDX
 
 ## Test am echten Stick (2026-12-19)
 

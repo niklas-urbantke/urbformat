@@ -178,6 +178,14 @@ Distributions-Builds (Ubuntu 24.04: „2.12-1ubuntu7.3“) sind ausgeschlossen: 
 upstream-`core.img` 2.12 den PC zurück, sobald es Ubuntus `normal.mod` lädt. Erkannt werden sie an
 der Paketversion im Modul. Ubuntu startet per BIOS weiter im DD-Modus.
 
+### D-024: UEFI-Shell mitgeliefert statt als ISO geladen (2026-12-19)
+
+Rufus lädt die UEFI-Shell als ISO aus dem Netz. urbformat bringt die vorgebauten Shells für x64,
+ARM64 und IA32 (zusammen gut 3 MB) mit und legt sie beim Formatieren als
+`/EFI/BOOT/BOOT<arch>.EFI` auf FAT32, so wie bei FreeDOS (D-023: keine fremden Server zur
+Laufzeit). Mit GPT wird die Partition als EFI-Systempartition markiert, mit MBR bleibt sie FAT32
+(0x0c), beides startet in OVMF. Die Shell ist nicht für Secure Boot signiert.
+
 ## Offen
 
 ### O-4: Windows To Go
