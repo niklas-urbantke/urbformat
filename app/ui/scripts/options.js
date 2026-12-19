@@ -31,11 +31,16 @@ const HINTS = {
   formatExt: "Das Laufwerk bekommt eine leere Linux-Partition und ist nicht bootfähig. Windows und macOS lesen sie ohne Zusatzprogramme nicht.",
   freedos:
     "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
+  uefishell:
+    "Die UEFI-Shell 2.2 startet per UEFI auf PCs mit x64, ARM64 und 32-Bit-UEFI. Mit Secure Boot startet sie nicht, es muss dafür aus sein.",
 };
 
-/** Formatieren statt ein Image zu schreiben: Startart „Nicht bootfähig“ oder FreeDOS. */
+/** Startarten, die nur formatieren und Dateien mitbringen statt ein Image zu schreiben. */
+const BUNDLED = { freedos: { label: "FREEDOS", target: "bios" }, uefishell: { label: "UEFI_SHELL", target: "uefi" } };
+
+/** Formatieren statt ein Image zu schreiben: Startart „Nicht bootfähig“, FreeDOS oder UEFI-Shell. */
 function formatOnly() {
-  return bootSelect.value === "none" || bootSelect.value === "freedos";
+  return bootSelect.value === "none" || bootSelect.value in BUNDLED;
 }
 
 /** Welche Modi zum Image passen, der erste ist die Vorgabe. */
@@ -130,26 +135,27 @@ function biosReason(reason) {
 function applyMode() {
   if (formatOnly()) {
     const freedos = bootSelect.value === "freedos";
+    const bundled = BUNDLED[bootSelect.value];
     persistenceField.hidden = true;
     modeSelect.disabled = true;
-    modeSelect.value = freedos ? "freedos" : "format";
-    // DOS kennt keine GPT.
+    modeSelect.value = bundled ? bootSelect.value : "format";
+    // DOS kennt keine GPT, die UEFI-Shell startet mit beiden Schemata.
     if (freedos) {
       partitionSelect.value = "mbr";
     }
     partitionSelect.disabled = freedos;
     labelInput.disabled = false;
-    // Leer formatieren geht mit FAT32, NTFS, exFAT und ext, FreeDOS startet nur von FAT32.
-    filesystemSelect.querySelector('option[value="ntfs"]').disabled = freedos;
-    filesystemSelect.querySelector('option[value="exfat"]').disabled = freedos;
+    // Leer formatieren geht mit FAT32, NTFS, exFAT und ext, FreeDOS und die Shell starten nur von FAT32.
+    filesystemSelect.querySelector('option[value="ntfs"]').disabled = Boolean(bundled);
+    filesystemSelect.querySelector('option[value="exfat"]').disabled = Boolean(bundled);
     filesystemSelect.querySelector('option[value="fat32"]').disabled = false;
-    setExtAllowed(!freedos);
-    if (freedos) {
+    setExtAllowed(!bundled);
+    if (bundled) {
       filesystemSelect.value = "fat32";
     }
-    filesystemSelect.disabled = freedos;
+    filesystemSelect.disabled = Boolean(bundled);
     applyLabelLimit();
-    targetSelect.value = freedos ? "bios" : "none";
+    targetSelect.value = bundled ? bundled.target : "none";
     const formatHints = {
       fat32: HINTS.format,
       ntfs: HINTS.formatNtfs,
@@ -158,7 +164,7 @@ function applyMode() {
       ext3: HINTS.formatExt,
       ext4: HINTS.formatExt,
     };
-    modeHint.textContent = freedos ? HINTS.freedos : formatHints[filesystemSelect.value];
+    modeHint.textContent = bundled ? HINTS[bootSelect.value] : formatHints[filesystemSelect.value];
     document.dispatchEvent(new Event("selection-change"));
     return;
   }
@@ -238,7 +244,7 @@ function biosSupport(image, fileSystem) {
 
 function onBootChange() {
   if (formatOnly()) {
-    labelInput.value = bootSelect.value === "freedos" ? "FREEDOS" : labelInput.value || "USB";
+    labelInput.value = BUNDLED[bootSelect.value]?.label ?? (labelInput.value || "USB");
     // Das Dateisystem eines zuvor gewählten ISOs gilt nicht fürs Formatieren.
     filesystemSelect.value = "fat32";
     applyMode();
@@ -261,7 +267,7 @@ function badBlockPasses() {
 export function currentOptions() {
   if (formatOnly()) {
     return {
-      mode: bootSelect.value === "freedos" ? "freedos" : "format",
+      mode: bootSelect.value in BUNDLED ? bootSelect.value : "format",
       scheme: partitionSelect.value,
       label: labelInput.value.trim() || null,
       fileSystem: filesystemSelect.value,

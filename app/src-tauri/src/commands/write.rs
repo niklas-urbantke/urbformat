@@ -31,6 +31,8 @@ enum Mode {
     Format,
     /// Format and install FreeDOS.
     Freedos,
+    /// Format and install the UEFI shell.
+    UefiShell,
     /// Save the drive into the file given as image path.
     Backup,
 }
@@ -122,7 +124,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
         include_fixed: request.include_fixed,
     });
     let image = match (request.mode, request.image_path) {
-        (Mode::Format | Mode::Freedos, _) => PathBuf::new(),
+        (Mode::Format | Mode::Freedos | Mode::UefiShell, _) => PathBuf::new(),
         (_, Some(path)) => path,
         (Mode::Backup, None) => return Err("Es ist keine Zieldatei für die Sicherung gewählt.".into()),
         (_, None) => return Err("Es ist kein Image ausgewählt.".into()),
@@ -130,11 +132,11 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
     let cancel = CancelToken::new();
     *running = Some(cancel.clone());
     let job = match request.mode {
-        Mode::Format | Mode::Freedos => Job::Format(FormatJob {
+        Mode::Format | Mode::Freedos | Mode::UefiShell => Job::Format(FormatJob {
             target,
             scheme: request.scheme,
             label: request.label.unwrap_or_else(|| "USB".into()),
-            // FreeDOS startet nur von FAT, die Auswahl gilt deshalb nur beim leeren Formatieren.
+            // FreeDOS und die Shell starten nur von FAT, die Auswahl gilt nur beim leeren Formatieren.
             file_system: match request.mode {
                 Mode::Format => request.file_system.unwrap_or(FileSystem::Fat32),
                 _ => FileSystem::Fat32,
@@ -149,6 +151,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
                         .and_then(urbformat_core::freedos::keyboard_layout)
                         .map(str::to_string),
                 },
+                Mode::UefiShell => FormatBoot::UefiShell,
                 _ => FormatBoot::None,
             },
         }),

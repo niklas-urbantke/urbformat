@@ -88,6 +88,10 @@ async function computeHashes() {
 
 export async function initImage() {
   document.getElementById("select-button").addEventListener("click", selectImage);
+  // Die Zusammenfassung gehört zum Image, bei FreeDOS, UEFI-Shell oder leerem Formatieren nicht.
+  bootSelect.addEventListener("change", () => {
+    summary.hidden = bootSelect.value !== "image" || !imageInfo;
+  });
   hashButton.addEventListener("click", computeHashes);
   const path = await initialImage();
   if (path) {
