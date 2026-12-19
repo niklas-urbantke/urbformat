@@ -14,6 +14,7 @@ mod error;
 mod file_system;
 mod format;
 mod iso;
+mod persistence;
 mod syncing;
 mod target;
 
@@ -24,6 +25,7 @@ pub use error::{JobError, Result};
 pub use file_system::FileSystem;
 pub use format::{FormatBoot, FormatJob, run_format};
 pub use iso::{IsoBootSupport, IsoJob, IsoReport, RevokedLoader, iso_boot_support, run_iso};
+pub use persistence::Persistence;
 pub use target::Target;
 
 use serde::Serialize;

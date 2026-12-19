@@ -31,6 +31,9 @@ pub fn run(path: &Path) -> super::Result {
             if let Some(reason) = &boot.bios_unsupported {
                 println!("          no BIOS boot: {reason}");
             }
+            if let Some(persistence) = boot.persistence {
+                println!("          persistence possible (partition label {}, see --persistence)", persistence.label());
+            }
             for loader in &boot.revoked_loaders {
                 println!(
                     "warning: {} is revoked ({}). PCs with current Secure Boot updates only start it with Secure Boot switched off.",

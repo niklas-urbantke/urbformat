@@ -32,6 +32,7 @@ pub struct Args {
     /// `None` picks the file system from the ISO.
     pub file_system: Option<FileSystem>,
     pub size: Option<u64>,
+    pub persistence: Option<u64>,
     pub windows: WindowsOptions,
 }
 
@@ -78,6 +79,7 @@ pub fn run(args: &Args) -> super::Result {
                 include_fixed: args.include_fixed,
                 file_size: args.size,
                 windows: args.windows.clone(),
+                persistence: args.persistence,
             };
             let report = urbformat_jobs::run_iso(&job, &CancelToken::new(), &mut on_progress)?;
             display.finish();
@@ -91,13 +93,16 @@ pub fn run(args: &Args) -> super::Result {
                     eprintln!("warning: the drive will most likely not boot: no UEFI boot loader, and {reason}")
                 }
             }
+            if let Some(persistence) = report.persistence {
+                println!("Created a persistence partition (label {}), changes in the live system are kept.", persistence.label());
+            }
             if report.answer_file {
                 println!("Wrote autounattend.xml with the chosen options for Windows Setup.");
             } else if !args.windows.is_empty() {
                 eprintln!("warning: the Windows options were ignored, the ISO is no Windows installation medium");
             }
             if !report.patched_files.is_empty() {
-                eprintln!("adjusted the label in: {}", report.patched_files.join(", "));
+                eprintln!("adjusted label or kernel options in: {}", report.patched_files.join(", "));
             }
             if !report.skipped_symlinks.is_empty() {
                 eprintln!("left out {} symbolic links, FAT32 and NTFS cannot store them here", report.skipped_symlinks.len());

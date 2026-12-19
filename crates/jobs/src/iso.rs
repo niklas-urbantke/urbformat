@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{
-    ExfatReader, ExfatWriter, FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
+    ExfatReader, ExfatWriter, FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, NtfsReader, format_ext3, is_ext, NtfsWriter, PartitionSlice, TreeReader, TreeWriter,
 };
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
@@ -22,6 +22,7 @@ use urbformat_core::progress::{CancelToken, Progress};
 
 use crate::bios::{self, BiosBoot};
 use crate::file_system::FileSystem;
+use crate::persistence::{self, Persistence};
 use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
 use crate::error::During;
@@ -34,6 +35,8 @@ const OVERHEAD_PERCENT: u64 = 3;
 /// NTFS needs room for $LogFile (up to 64 MiB), the MFT and the other system files.
 const NTFS_OVERHEAD: u64 = 80 * 1024 * 1024;
 /// NTFS labels are limited to 32 characters.
+/// Smallest persistence partition; casper needs room for a usable overlay.
+const MIN_PERSISTENCE: u64 = 256 * 1024 * 1024;
 const UEFI_LOADERS: [&str; 4] = ["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/BOOTIA32.EFI", "EFI/BOOT/BOOTAA64.EFI", "EFI/BOOT/BOOTRISCV64.EFI"];
 
 /// NTFS for Windows media and for files FAT32 cannot hold, FAT32 otherwise.
@@ -58,6 +61,8 @@ pub struct IsoJob {
     pub file_size: Option<u64>,
     /// Choices for Windows Setup, only used for Windows media.
     pub windows: WindowsOptions,
+    /// Size of a persistence partition for Linux live systems, none if `None`.
+    pub persistence: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -66,6 +71,8 @@ pub struct IsoReport {
     pub written: u64,
     pub label: String,
     pub file_system: Option<FileSystem>,
+    /// Kind of the persistence partition, if one was created.
+    pub persistence: Option<Persistence>,
     /// Whether the ISO contains a UEFI boot loader.
     pub uefi_bootable: bool,
     /// Why the stick does not boot via BIOS, `None` if it does.
@@ -92,6 +99,8 @@ pub struct IsoBootSupport {
     pub bios_unsupported: Option<String>,
     /// UEFI boot loaders that Secure Boot refuses (DBX or SBAT).
     pub revoked_loaders: Vec<RevokedLoader>,
+    /// Whether and how the live system keeps changes on a second partition.
+    pub persistence: Option<Persistence>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -132,6 +141,7 @@ pub fn iso_boot_support(image: &std::path::Path) -> Result<IsoBootSupport> {
         uefi: has_uefi_loader(&tree),
         bios_unsupported,
         revoked_loaders,
+        persistence: Persistence::detect(&tree),
     })
 }
 
@@ -140,10 +150,17 @@ fn has_uefi_loader(tree: &Tree) -> bool {
 }
 
 /// Partitions of the stick: the data partition, on NTFS and exFAT plus
-/// UEFI:NTFS behind it (it starts both).
-fn partition_specs(file_system: FileSystem, label: &str) -> Vec<PartitionSpec> {
+/// UEFI:NTFS behind it (it starts both), on FAT32 optionally the
+/// persistence partition behind it.
+fn partition_specs(file_system: FileSystem, label: &str, persistence: Option<(Persistence, u64)>) -> Vec<PartitionSpec> {
     match file_system {
-        FileSystem::Fat32 => vec![PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.to_string() }],
+        FileSystem::Fat32 => {
+            let mut specs = vec![PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.to_string() }];
+            if let Some((kind, size)) = persistence {
+                specs.push(PartitionSpec { kind: PartitionType::Linux, size: Some(size), name: kind.label().to_string() });
+            }
+            specs
+        }
         FileSystem::Ntfs | FileSystem::Exfat => vec![
             PartitionSpec { kind: file_system.partition_type(), size: None, name: label.to_string() },
             PartitionSpec {
@@ -211,6 +228,20 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let wanted_label = job.label.as_deref().unwrap_or(&iso_label);
     let label = file_system.label(wanted_label);
     let mut patches = label_patches(&mut iso, &tree, &iso_label, &label)?;
+    let persistence = match job.persistence.filter(|size| *size > 0) {
+        Some(size) => {
+            let kind = Persistence::detect(&tree).ok_or_else(|| JobError::Refused("this ISO does not support persistence".into()))?;
+            if file_system != FileSystem::Fat32 {
+                return Err(JobError::Refused("persistence needs FAT32 for the data partition".into()));
+            }
+            if size < MIN_PERSISTENCE {
+                return Err(JobError::Refused("the persistence partition needs at least 256 MB".into()));
+            }
+            persistence::add_kernel_option(&mut iso, &tree, kind, &mut patches)?;
+            Some((kind, size))
+        }
+        None => None,
+    };
     let bios_boot = bios::plan(&mut iso, &tree, file_system)?;
     let answer_file = match windows::detect(&tree) {
         Some(_) => unattend::answer_file(&job.windows, windows::architecture(&tree).unwrap_or(Architecture::Amd64))?,
@@ -245,6 +276,9 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     if file_system == FileSystem::Ntfs {
         needed += NTFS_OVERHEAD + tree.entries.len() as u64 * 1024;
     }
+    if let Some((_, size)) = persistence {
+        needed += size;
+    }
     if needed > capacity {
         return Err(urbformat_core::Error::TargetTooSmall { needed, available: capacity }.into());
     }
@@ -252,7 +286,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
 
     on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
-    let mut layout = Layout::plan(job.scheme, capacity, sector_size, &partition_specs(file_system, &label))?;
+    let mut layout = Layout::plan(job.scheme, capacity, sector_size, &partition_specs(file_system, &label, persistence))?;
     if bios_boot.is_supported() {
         // Beide MBR-Varianten von SYSLINUX starten nur den Bootsektor der ersten
         // Partition, das passt auch für den NTFS-Bootcode von Windows.
@@ -282,6 +316,11 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 }
             }
             volume.finish()?;
+            if let Some((kind, _)) = persistence {
+                let placement = layout.partitions[1].1;
+                let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
+                format_ext3(&mut slice, placement.size, kind.label(), &kind.files())?;
+            }
         }
         FileSystem::Ntfs => {
             {
@@ -323,6 +362,14 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
                 let mut volume = FatReader::open(slice)?;
                 verify_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
+                drop(volume);
+                if persistence.is_some() {
+                    let placement = layout.partitions[1].1;
+                    let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
+                    if !is_ext(&mut slice)? {
+                        return Err(JobError::Refused("verification of the persistence partition failed".into()));
+                    }
+                }
             }
             FileSystem::Ntfs => {
                 {
@@ -347,6 +394,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         written: total,
         label,
         file_system: Some(file_system),
+        persistence: persistence.map(|(kind, _)| kind),
         uefi_bootable: has_uefi_loader(&tree),
         bios_unsupported: bios_boot.reason(),
         skipped_symlinks: tree.skipped_symlinks.clone(),
@@ -407,15 +455,30 @@ fn is_boot_config(entry: &Entry) -> bool {
     !entry.is_dir && entry.size <= MAX_CONFIG_SIZE && (name.ends_with(".cfg") || name.ends_with(".conf"))
 }
 
+/// Lines that can name the label: kernel command lines and GRUB searches,
+/// the same tokens Rufus handles in `fix_config` (src/iso.c). Menu titles
+/// keep the name of the distribution.
+const LABEL_TOKENS: [&str; 7] = ["options", "append", "linux", "linuxefi", "$linux", "search", "for"];
+
 /// Replaces the label, also in the escaped form GRUB uses for spaces.
 fn replace_label(contents: &[u8], old: &str, new: &str) -> Option<Vec<u8>> {
     let text = String::from_utf8_lossy(contents);
     let escaped_old = old.replace(' ', "\\x20");
     let escaped_new = new.replace(' ', "\\x20");
-    if !text.contains(old) && !text.contains(&escaped_old) {
-        return None;
-    }
-    Some(text.replace(old, new).replace(&escaped_old, &escaped_new).into_bytes())
+    let mut changed = false;
+    let lines: Vec<String> = text
+        .split_inclusive('\n')
+        .map(|line| {
+            let token = line.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+            if LABEL_TOKENS.contains(&token.as_str()) && (line.contains(old) || line.contains(&escaped_old)) {
+                changed = true;
+                line.replace(old, new).replace(&escaped_old, &escaped_new)
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    changed.then(|| lines.concat().into_bytes())
 }
 
 fn verify_tree<R: Read + io::Seek>(
@@ -495,6 +558,10 @@ mod tests {
             "linux /vmlinuz archisolabel=ARCH LINUX\nsearch --label ARCH\\x20LINUX\n"
         );
         assert_eq!(replace_label(b"nothing", "Arch", "ARCH"), None);
+        // Menütitel bleiben, nur Kernel- und Suchzeilen ändern sich.
+        let menu = b"menuentry \"Start Linux Mint\" {\n  linux /casper/vmlinuz cdrom-label=Linux Mint\n}\n";
+        let patched = String::from_utf8(replace_label(menu, "Linux Mint", "LINUX MINT").unwrap()).unwrap();
+        assert!(patched.contains("\"Start Linux Mint\"") && patched.contains("cdrom-label=LINUX MINT"));
     }
 
     #[test]

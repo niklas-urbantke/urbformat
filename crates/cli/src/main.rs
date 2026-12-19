@@ -123,6 +123,9 @@ enum Command {
         /// Size of a new image file in ISO mode, e.g. 8G or 512M
         #[arg(long, value_parser = parse_size)]
         size: Option<u64>,
+        /// Size of a persistence partition for Ubuntu or Debian live systems, e.g. 4G
+        #[arg(long, value_parser = parse_size)]
+        persistence: Option<u64>,
         #[command(flatten)]
         windows: WindowsArgs,
     },
@@ -247,7 +250,7 @@ fn main() -> ExitCode {
                 keyboard,
             })
         }
-        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, file_system, size, windows } => {
+        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, file_system, size, persistence, windows } => {
             let file_system = match file_system {
                 FileSystem::Auto => None,
                 FileSystem::Fat32 => Some(urbformat_jobs::FileSystem::Fat32),
@@ -271,6 +274,7 @@ fn main() -> ExitCode {
                 label,
                 file_system,
                 size,
+                persistence,
                 windows: windows.into(),
             })
         }
