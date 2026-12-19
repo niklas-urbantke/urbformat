@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use urbformat_core::image::{self, ImageKind};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_jobs::{DdJob, IsoJob, Phase};
+use urbformat_jobs::{DdJob, IsoFileSystem, IsoJob, Phase};
 
 use crate::format;
 use crate::progress_bar::ProgressBar;
@@ -28,6 +28,8 @@ pub struct Args {
     pub mode: Option<WriteMode>,
     pub scheme: PartitionScheme,
     pub label: Option<String>,
+    /// `None` picks the file system from the ISO.
+    pub file_system: Option<IsoFileSystem>,
     pub size: Option<u64>,
 }
 
@@ -68,6 +70,7 @@ pub fn run(args: &Args) -> super::Result {
                 image: args.image.clone(),
                 target,
                 scheme: args.scheme,
+                file_system: args.file_system,
                 label: args.label.clone(),
                 verify: args.verify,
                 include_fixed: args.include_fixed,
@@ -75,7 +78,8 @@ pub fn run(args: &Args) -> super::Result {
             };
             let report = urbformat_jobs::run_iso(&job, &CancelToken::new(), &mut on_progress)?;
             display.finish();
-            println!("Copied {} to {name} (ISO mode, label {}).", format::size(report.written), report.label);
+            let file_system = report.file_system.map_or_else(String::new, |fs| format!("{fs}, "));
+            println!("Copied {} to {name} (ISO mode, {file_system}label {}).", format::size(report.written), report.label);
             match (report.uefi_bootable, &report.bios_unsupported) {
                 (true, None) => println!("The drive boots via BIOS and UEFI."),
                 (true, Some(reason)) => println!("The drive boots via UEFI only: {reason}."),
@@ -88,7 +92,7 @@ pub fn run(args: &Args) -> super::Result {
                 eprintln!("adjusted the label in: {}", report.patched_files.join(", "));
             }
             if !report.skipped_symlinks.is_empty() {
-                eprintln!("left out {} symbolic links, FAT32 cannot store them", report.skipped_symlinks.len());
+                eprintln!("left out {} symbolic links, FAT32 and NTFS cannot store them here", report.skipped_symlinks.len());
             }
         }
     }

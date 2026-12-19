@@ -113,6 +113,10 @@ enum Command {
         /// Volume label in ISO mode (default: label of the ISO)
         #[arg(long)]
         label: Option<String>,
+        /// File system in ISO mode: auto picks NTFS for Windows ISOs and files
+        /// over 4 GB, FAT32 otherwise
+        #[arg(long = "fs", value_enum, default_value_t = FileSystem::Auto)]
+        file_system: FileSystem,
         /// Size of a new image file in ISO mode, e.g. 8G or 512M
         #[arg(long, value_parser = parse_size)]
         size: Option<u64>,
@@ -124,6 +128,13 @@ enum Mode {
     Auto,
     Dd,
     Iso,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum FileSystem {
+    Auto,
+    Fat32,
+    Ntfs,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -175,7 +186,12 @@ fn main() -> ExitCode {
                 keyboard,
             })
         }
-        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, size } => {
+        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, file_system, size } => {
+            let file_system = match file_system {
+                FileSystem::Auto => None,
+                FileSystem::Fat32 => Some(urbformat_jobs::IsoFileSystem::Fat32),
+                FileSystem::Ntfs => Some(urbformat_jobs::IsoFileSystem::Ntfs),
+            };
             let mode = match mode {
                 Mode::Auto => None,
                 Mode::Dd => Some(commands::write::WriteMode::Dd),
@@ -191,6 +207,7 @@ fn main() -> ExitCode {
                 mode,
                 scheme: scheme.into(),
                 label,
+                file_system,
                 size,
             })
         }

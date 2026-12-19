@@ -26,7 +26,8 @@ pub fn run(path: &Path) -> super::Result {
                 (false, true) => "UEFI only",
                 (false, false) => "neither BIOS nor UEFI",
             };
-            println!("ISO mode: boots via {firmware}");
+            let windows = if boot.windows { ", Windows installation medium" } else { "" };
+            println!("ISO mode: {}{windows}, boots via {firmware}", boot.file_system);
             if let Some(reason) = &boot.bios_unsupported {
                 println!("          no BIOS boot: {reason}");
             }

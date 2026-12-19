@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! BIOS boot in ISO mode. ISOs that boot via ISOLINUX get SYSLINUX on the
-//! stick, which reads the same configuration and modules.
+//! stick, which reads the same configuration and modules. Windows media on
+//! NTFS boot through the NTFS boot code, which loads BOOTMGR.
 
 use std::io::{Read, Seek};
 
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
-use urbformat_core::syslinux;
+use urbformat_core::{syslinux, windows};
+
+use crate::iso::IsoFileSystem;
 
 use crate::Result;
 
@@ -18,13 +21,28 @@ pub const REPLACED_FILES: [&str; 2] = ["ldlinux.sys", "ldlinux.c32"];
 pub enum BiosBoot {
     /// Install SYSLINUX, plus /syslinux.cfg with this content if set.
     Syslinux { config: Option<String> },
+    /// NTFS boot code that loads BOOTMGR from the root directory.
+    Bootmgr,
     /// The stick boots via UEFI only, for this reason.
     Unsupported(String),
 }
 
 impl BiosBoot {
     pub fn is_supported(&self) -> bool {
-        matches!(self, BiosBoot::Syslinux { .. })
+        !matches!(self, BiosBoot::Unsupported(_))
+    }
+
+    /// Why the stick does not boot via BIOS, `None` if it does.
+    pub fn reason(&self) -> Option<String> {
+        match self {
+            BiosBoot::Unsupported(reason) => Some(reason.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether the SYSLINUX installation replaces this ISO entry.
+    pub fn replaces(&self, entry: &Entry) -> bool {
+        matches!(self, BiosBoot::Syslinux { .. }) && is_replaced(entry)
     }
 }
 
@@ -33,7 +51,18 @@ fn file_name(entry: &Entry) -> String {
 }
 
 /// Decides how the stick boots via BIOS.
-pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Result<BiosBoot> {
+pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree, file_system: IsoFileSystem) -> Result<BiosBoot> {
+    if file_system == IsoFileSystem::Ntfs {
+        return Ok(match windows::detect(tree) {
+            Some(medium) if medium.bios => BiosBoot::Bootmgr,
+            Some(_) => BiosBoot::Unsupported("the Windows ISO has no BOOTMGR, it only starts via UEFI".into()),
+            None => BiosBoot::Unsupported("SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI".into()),
+        });
+    }
+    syslinux_plan(iso, tree)
+}
+
+fn syslinux_plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Result<BiosBoot> {
     let Some(isolinux) = tree.entries.iter().find(|e| !e.is_dir && file_name(e) == "isolinux.bin") else {
         return Ok(BiosBoot::Unsupported("the ISO does not boot via ISOLINUX".into()));
     };
@@ -58,7 +87,7 @@ pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Result<BiosB
     Ok(BiosBoot::Syslinux { config: Some(syslinux::redirect_config(&dir)) })
 }
 
-/// Whether an ISO entry is replaced by the SYSLINUX installation.
-pub fn is_replaced(entry: &Entry) -> bool {
+/// Whether an ISO entry is one of the files SYSLINUX writes itself.
+fn is_replaced(entry: &Entry) -> bool {
     entry.path.len() == 1 && REPLACED_FILES.contains(&file_name(entry).as_str())
 }
