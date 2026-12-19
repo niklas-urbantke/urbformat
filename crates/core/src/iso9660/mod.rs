@@ -3,10 +3,12 @@
 //! files and copy their contents.
 //!
 //! Names come from Rock Ridge if available (Linux ISOs), otherwise from
-//! Joliet (Windows ISOs), otherwise from plain ISO 9660 names.
+//! Joliet, otherwise from plain ISO 9660 names. Images with a UDF file system
+//! (Windows ISOs) are read through UDF, their ISO 9660 part is a stub.
 
 mod record;
 mod rockridge;
+mod udf;
 
 use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -26,6 +28,7 @@ pub enum Naming {
     RockRidge,
     Joliet,
     Plain,
+    Udf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +44,8 @@ pub struct Entry {
     pub is_dir: bool,
     pub size: u64,
     extents: Vec<Extent>,
+    /// Small UDF files can live inside their file entry instead of extents.
+    embedded: Option<Vec<u8>>,
 }
 
 impl Entry {
@@ -77,6 +82,7 @@ pub struct IsoReader<R> {
     root: Extent,
     susp_skip: usize,
     volume_label: String,
+    udf: Option<udf::Volume>,
 }
 
 impl<R: Read + Seek> IsoReader<R> {
@@ -105,12 +111,20 @@ impl<R: Read + Seek> IsoReader<R> {
         let root_directory = read_at(&mut reader, u64::from(primary.lba) * SECTOR, primary.size.min(SECTOR as u32) as usize)?;
         let susp_skip = record::parse(&root_directory).and_then(|dot| rockridge::susp_skip(dot.system_use));
 
-        let (naming, root, susp_skip) = match (susp_skip, joliet) {
+        let (mut naming, root, susp_skip) = match (susp_skip, joliet) {
             (Some(skip), _) => (Naming::RockRidge, primary, skip as usize),
             (None, Some(joliet)) => (Naming::Joliet, joliet, 0),
             (None, None) => (Naming::Plain, primary, 0),
         };
-        Ok(Self { reader, naming, root, susp_skip, volume_label })
+        // Linux-ISOs mit Rock Ridge bleiben bei ISO 9660, auch wenn sie UDF mitbringen.
+        let udf = if naming != Naming::RockRidge && udf::detect(&mut reader) { Some(udf::Volume::open(&mut reader)?) } else { None };
+        if let Some(volume) = &udf {
+            naming = Naming::Udf;
+            if !volume.label.is_empty() {
+                volume_label = volume.label.clone();
+            }
+        }
+        Ok(Self { reader, naming, root, susp_skip, volume_label, udf })
     }
 
     pub fn naming(&self) -> Naming {
@@ -123,6 +137,9 @@ impl<R: Read + Seek> IsoReader<R> {
 
     /// Lists the complete tree.
     pub fn tree(&mut self) -> Result<Tree> {
+        if let Some(volume) = &self.udf {
+            return Ok(Tree { entries: volume.tree(&mut self.reader)?, skipped_symlinks: Vec::new() });
+        }
         let mut tree = Tree::default();
         let mut visited = HashSet::new();
         let mut pending = vec![(Vec::new(), self.root)];
@@ -178,13 +195,14 @@ impl<R: Read + Seek> IsoReader<R> {
                 // Verschobenes Verzeichnis: der Platzhalter zeigt auf den echten Ort.
                 Some(lba) => {
                     let size = self.directory_size(lba)?;
-                    Entry { path, is_dir: true, size: 0, extents: vec![Extent { lba, size }] }
+                    Entry { path, is_dir: true, size: 0, extents: vec![Extent { lba, size }], embedded: None }
                 }
                 None => Entry {
                     path,
                     is_dir: record.is_dir,
                     size: if record.is_dir { 0 } else { u64::from(record.size) },
                     extents: vec![extent],
+                    embedded: None,
                 },
             };
             entries.push(entry);
@@ -209,7 +227,7 @@ impl<R: Read + Seek> IsoReader<R> {
                 Ok((name, attributes))
             }
             Naming::Joliet => Ok((record::joliet_name(record.identifier), attributes)),
-            Naming::Plain => Ok((record::plain_name(record.identifier), attributes)),
+            Naming::Plain | Naming::Udf => Ok((record::plain_name(record.identifier), attributes)),
         }
     }
 
@@ -227,10 +245,18 @@ impl<R: Read + Seek> IsoReader<R> {
         cancel: &CancelToken,
         on_chunk: &mut dyn FnMut(u64),
     ) -> Result<()> {
+        if let Some(data) = &entry.embedded {
+            output.write_all(data)?;
+            on_chunk(data.len() as u64);
+            return Ok(());
+        }
         let mut buffer = vec![0u8; COPY_CHUNK];
+        // UDF-Bereiche enden auf Blockgrenzen, die Datei selbst nicht unbedingt.
+        let mut left = entry.size;
         for extent in &entry.extents {
             self.reader.seek(SeekFrom::Start(u64::from(extent.lba) * SECTOR))?;
-            let mut remaining = u64::from(extent.size);
+            let mut remaining = u64::from(extent.size).min(left);
+            left -= remaining;
             while remaining > 0 {
                 cancel.check()?;
                 let length = remaining.min(COPY_CHUNK as u64) as usize;
