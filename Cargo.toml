@@ -11,6 +11,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 urbformat-core = { path = "crates/core" }
 urbformat-platform = { path = "crates/platform" }
+urbformat-jobs = { path = "crates/jobs" }
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 digest = "0.10"

@@ -4134,6 +4134,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "urbformat-core",
+ "urbformat-jobs",
  "urbformat-platform",
 ]
 
@@ -4164,6 +4165,17 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "urbformat-core",
+ "urbformat-platform",
+]
+
+[[package]]
+name = "urbformat-jobs"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
  "urbformat-core",
  "urbformat-platform",
 ]

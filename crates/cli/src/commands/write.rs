@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! DD mode: writes an image 1:1 to a drive or into a file.
 
-use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
-use urbformat_core::image;
-use urbformat_core::progress::CancelToken;
-use urbformat_core::source::ImageSource;
-use urbformat_core::write::{self as dd, WriteOptions};
+use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_jobs::{DdJob, Phase, Target};
 use urbformat_platform::Device;
 
 use crate::format;
@@ -24,81 +21,67 @@ pub struct Args {
 }
 
 pub fn run(args: &Args) -> super::Result {
-    let info = image::inspect(&args.image)?;
-    if !info.suits_dd_mode() {
-        if !args.force {
-            return Err("the image does not look suitable for DD mode and would most likely not boot \
-                        (use --force to write it anyway)"
-                .into());
+    let target = if is_device_path(&args.target) {
+        let device = urbformat_platform::list_devices()?
+            .into_iter()
+            .find(|d| d.path == args.target)
+            .ok_or_else(|| format!("{} is not a known drive", args.target.display()))?;
+        if device.is_candidate(args.include_fixed) && !args.yes && !confirm(&device)? {
+            return Err("cancelled".into());
         }
-        eprintln!("warning: the image does not look suitable for DD mode");
-    }
-
-    if is_device_path(&args.target) {
-        write_to_device(args)
+        Target::Device(device)
     } else {
-        write_to_file(args)
-    }
-}
+        Target::File(args.target.clone())
+    };
+    let name = match &target {
+        Target::Device(device) => device.display_name(),
+        Target::File(path) => path.display().to_string(),
+    };
 
-fn write_to_device(args: &Args) -> super::Result {
-    let device = urbformat_platform::list_devices()?
-        .into_iter()
-        .find(|d| d.path == args.target)
-        .ok_or_else(|| format!("{} is not a known drive", args.target.display()))?;
-    if !device.is_candidate(args.include_fixed) {
-        let reason = if device.is_system { "it holds the running system" } else { "it is a fixed drive or external hard disk (see --include-fixed)" };
-        return Err(format!("refusing to write to {}: {reason}", device.display_name()).into());
-    }
-
-    if !args.yes && !confirm(&device)? {
-        return Err("cancelled".into());
-    }
-
-    if !device.mountpoints.is_empty() {
-        urbformat_platform::unmount(&device)?;
-    }
-    let mut file = urbformat_platform::open_for_write(&device, args.include_fixed)?;
-    let options = WriteOptions { capacity: Some(device.size), sector_size: Some(device.sector_size), wipe_tail: true };
-    let written = write(&args.image, &mut file, &options)?;
-
-    let mut bar = ProgressBar::new("Syncing");
-    bar.update(urbformat_core::progress::Progress { done: 0, total: None });
-    file.sync_all()?;
-    bar.finish();
-
-    if args.verify {
-        urbformat_platform::drop_caches(&file)?;
-        verify(&args.image, &mut file, written)?;
-    }
-    println!("Wrote {} to {}.", format::size(written), device.display_name());
+    let job = DdJob {
+        image: args.image.clone(),
+        target,
+        verify: args.verify,
+        include_fixed: args.include_fixed,
+        force: args.force,
+    };
+    let mut display = PhaseDisplay::default();
+    let written = urbformat_jobs::run_dd(&job, &CancelToken::new(), &mut |p| {
+        display.update(p.phase, Progress { done: p.done, total: p.total })
+    })?;
+    display.finish();
+    println!("Wrote {} to {name}.", format::size(written));
     Ok(())
 }
 
-fn write_to_file(args: &Args) -> super::Result {
-    let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&args.target)?;
-    let written = write(&args.image, &mut file, &WriteOptions::default())?;
-    file.sync_all()?;
-    if args.verify {
-        verify(&args.image, &mut file, written)?;
+/// One progress line per phase.
+#[derive(Default)]
+struct PhaseDisplay {
+    current: Option<(Phase, ProgressBar)>,
+}
+
+impl PhaseDisplay {
+    fn update(&mut self, phase: Phase, progress: Progress) {
+        if self.current.as_ref().map(|(p, _)| *p) != Some(phase) {
+            self.finish();
+            let label = match phase {
+                Phase::Preparing => "Preparing",
+                Phase::Writing => "Writing",
+                Phase::Syncing => "Syncing",
+                Phase::Verifying => "Verifying",
+            };
+            self.current = Some((phase, ProgressBar::new(label)));
+        }
+        if let Some((_, bar)) = self.current.as_mut() {
+            bar.update(progress);
+        }
     }
-    println!("Wrote {} to {}.", format::size(written), args.target.display());
-    Ok(())
-}
 
-fn write(image: &Path, target: &mut File, options: &WriteOptions) -> Result<u64, Box<dyn std::error::Error>> {
-    let mut source = ImageSource::open(image)?;
-    let mut bar = ProgressBar::new("Writing");
-    let written = dd::write_image(&mut source, target, options, &CancelToken::new(), &mut |p| bar.update(p))?;
-    bar.finish();
-    Ok(written)
-}
-
-fn verify(image: &Path, target: &mut File, length: u64) -> super::Result {
-    let mut bar = ProgressBar::new("Verifying");
-    dd::verify_image(image, target, length, &CancelToken::new(), &mut |p| bar.update(p))?;
-    bar.finish();
-    Ok(())
+    fn finish(&mut self) {
+        if let Some((_, bar)) = self.current.take() {
+            bar.finish();
+        }
+    }
 }
 
 fn confirm(device: &Device) -> io::Result<bool> {
