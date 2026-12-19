@@ -32,6 +32,7 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 - Sichern eines Laufwerks als Roh-Image, VHD oder VHDX (VHDX ohne leere Bereiche)
 - Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
 - Kein Start mit Root nötig: Rechte fragt das System über polkit ab
+- Oberfläche auf Deutsch und Englisch, nach Systemsprache
 
 Für Windows und macOS ist der Laufwerkszugriff geschrieben, aber noch nicht auf echter Hardware
 getestet. Windows-Sticks sind in einer virtuellen Maschine bis zur fertigen Installation getestet,

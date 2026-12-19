@@ -42,8 +42,8 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
 - **Prüfsummen** MD5, SHA-1, SHA-256, SHA-512
 - **Ohne Root unter Linux**: Aushängen und Öffnen über udisks2, polkit fragt nach dem Passwort
 - **Kommandozeile** `list`, `inspect`, `hash`, `write`, `format`, `check`, `backup`
-- **Oberfläche** (Tauri 2, urbDesign, Aufbau nach Rufus): Laufwerksliste, Startart Image,
-  FreeDOS oder „Nicht bootfähig“, ISO- oder DD-Modus, Zielsystem BIOS oder UEFI, Partitionsschema,
+- **Oberfläche** (Tauri 2, urbDesign, Aufbau nach Rufus), auf Deutsch und Englisch nach
+  Systemsprache (D-026): Laufwerksliste, Startart Image, FreeDOS, UEFI-Shell oder „Nicht bootfähig“, ISO- oder DD-Modus, Zielsystem BIOS oder UEFI, Partitionsschema,
   Dateisystem FAT32, NTFS oder exFAT, Bezeichnung, Größe der Persistenz-Partition, Blockprüfung,
   Prüfen nach dem Schreiben, Fortschritt mit Geschwindigkeit, Abbruch, Bestätigungsdialog, Dialog
   für die Windows-Anpassungen, Sichern des Laufwerks
@@ -74,7 +74,8 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - Ein echter Klick in der Oberfläche bis zum Schreiben auf den Stick ist nicht automatisiert
   getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft (`tests/ui/serve.py`),
   die Jobs über die Kommandozeile am Stick.
-- Oberflächentexte fest auf Deutsch, Kommandozeile auf Englisch. Übersetzungen fehlen.
+- Oberfläche auf Deutsch und Englisch, weitere Sprachen fehlen. Die Kommandozeile ist englisch.
+  Meldungen des Kerns erscheinen in der deutschen Oberfläche nur teilweise übersetzt.
 - Platzhalter-Icon, kein echtes Logo. Unter Linux fehlt dem rahmenlosen Fenster der Schatten;
   die Ziehkanten sind eigene, unsichtbare Griffe (im Testaufbau geprüft, Ziehen im echten Fenster
   noch nicht).
@@ -84,7 +85,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 1. Echte Sticks: Der Intenso-Teststick (64 GB) ist defekt, siehe unten. Mit einem anderen Stick
    Windows-, exFAT- und Persistenz-Stick schreiben und an einem PC starten.
 2. BIOS-Start mit GRUB an einem ISO mit upstream-GRUB testen
-3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, Übersetzungen
+3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, weitere Sprachen
 
 ## Test am echten Stick (2026-12-19)
 

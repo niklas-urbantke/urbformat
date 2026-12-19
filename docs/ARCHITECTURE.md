@@ -48,11 +48,12 @@ crates/jobs/        urbformat-jobs: komplette Abläufe für Kommandozeile und Ob
                     persistence.rs erkennt casper und Debian live und ergänzt die Kernel-Option
 crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
 app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
-app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/
+app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/,
+                    Texte je Sprache unter locales/ (scripts/i18n.js setzt sie ein)
 app/ui/vendor/      Unverändert übernommene Fremddateien (urbDesign)
 tests/boot/         Test-ISO bauen und Images in QEMU starten (BIOS, UEFI, FreeDOS)
 tests/ui/           Oberfläche im Browser mit nachgebildetem Tauri-Backend (serve.py, mock.js)
-scripts/            Regelprüfung und ihre Tests
+scripts/            Regelprüfung und ihre Tests, Test der Übersetzungen
 ```
 
 ## Oberfläche

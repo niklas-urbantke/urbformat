@@ -195,6 +195,15 @@ nicht gespeichert, die Sicherung eines halb leeren Sticks bleibt klein. Differen
 werden abgelehnt, ebenso ein VHDX mit nicht eingespieltem Protokoll. Geprüft gegen Dateien von
 `qemu-img` und mit `qemu-img check`.
 
+### D-026: Oberfläche auf Deutsch und Englisch (2026-12-19)
+
+Die Texte stehen je Sprache in `app/ui/locales/<sprache>.js`, das HTML verweist mit `data-i18n`
+darauf und enthält selbst die deutschen Texte. Deutsch gilt für deutschsprachige Systeme, sonst
+Englisch; der Eintrag `urbformat-language` im localStorage legt die Sprache fest. Meldungen des
+Kerns bleiben englisch, die häufigen gibt es auf Deutsch. Ein Test (`scripts/tests/test_locales.py`)
+hält beide Sprachen gleich und findet fehlende Schlüssel. Eine weitere Sprache braucht nur eine
+neue Datei und einen Eintrag in `scripts/i18n.js`.
+
 ## Offen
 
 ### O-4: Windows To Go
