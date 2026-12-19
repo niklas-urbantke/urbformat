@@ -204,6 +204,14 @@ Kerns bleiben englisch, die häufigen gibt es auf Deutsch. Ein Test (`scripts/te
 hält beide Sprachen gleich und findet fehlende Schlüssel. Eine weitere Sprache braucht nur eine
 neue Datei und einen Eintrag in `scripts/i18n.js`.
 
+### D-027: Grub4DOS wie bei Rufus (2026-12-19)
+
+Startart Grub4DOS: Der Lader aus `grldr.mbr` kommt in den MBR und die 15 Sektoren dahinter, `grldr`
+ins Hauptverzeichnis einer FAT32- oder NTFS-Partition, nur mit MBR. Ein `menu.lst` legt
+urbformat wie Rufus nicht an, ohne startet Grub4DOS in seine Kommandozeile. Im ISO-Modus bekommen
+ISOs mit `/grldr` (ohne passendes ISOLINUX oder GRUB) denselben Lader und nutzen ihr eigenes
+`grldr`. Die Dateien sind mitgeliefert (Version 0.4.6a wie Rufus), nicht zur Laufzeit geladen.
+
 ## Offen
 
 ### O-4: Windows To Go

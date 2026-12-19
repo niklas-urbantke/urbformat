@@ -29,6 +29,8 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
   in den Bootmenüs. Mit Linux Mint 22 in QEMU geprüft: Dateien aus dem Live-System landen auf der
   Partition casper-rw.
 - **FreeDOS-Sticks** (`urbformat format --freedos --keyboard de`), Tastaturlayout nach Sprache (D-016)
+- **Grub4DOS-Sticks** (`urbformat format --grub4dos`, FAT32 oder NTFS, D-027), in QEMU per BIOS bis
+  zur Grub4DOS-Eingabe geprüft; im ISO-Modus für ISOs mit `/grldr`
 - **UEFI-Shell-Sticks** (`urbformat format --uefi-shell`): Shell 2.2 für x64, ARM64 und IA32 (D-024),
   in QEMU mit OVMF bis zur Eingabeaufforderung geprüft, mit GPT und MBR
 - **Secure-Boot-Prüfung**: alle .efi-Dateien eines ISOs gegen DBX und SBAT, Windows-Bootmanager
@@ -43,7 +45,8 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
 - **Ohne Root unter Linux**: Aushängen und Öffnen über udisks2, polkit fragt nach dem Passwort
 - **Kommandozeile** `list`, `inspect`, `hash`, `write`, `format`, `check`, `backup`
 - **Oberfläche** (Tauri 2, urbDesign, Aufbau nach Rufus), auf Deutsch und Englisch nach
-  Systemsprache (D-026): Laufwerksliste, Startart Image, FreeDOS, UEFI-Shell oder „Nicht bootfähig“, ISO- oder DD-Modus, Zielsystem BIOS oder UEFI, Partitionsschema,
+  Systemsprache (D-026): Laufwerksliste, Startart Image, FreeDOS, UEFI-Shell, Grub4DOS oder
+  „Nicht bootfähig“, ISO- oder DD-Modus, Zielsystem BIOS oder UEFI, Partitionsschema,
   Dateisystem FAT32, NTFS oder exFAT, Bezeichnung, Größe der Persistenz-Partition, Blockprüfung,
   Prüfen nach dem Schreiben, Fortschritt mit Geschwindigkeit, Abbruch, Bestätigungsdialog, Dialog
   für die Windows-Anpassungen, Sichern des Laufwerks
@@ -65,7 +68,9 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - exFAT startet im ISO-Modus per BIOS nur über GRUB, sonst nur per UEFI (kein eigener Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
-- Grub4DOS fehlt. Sichern als ISO (wie Rufus bei optischen Laufwerken) fehlt.
+- Sichern als ISO (wie Rufus bei optischen Laufwerken) fehlt. ISO-Modus mit Grub4DOS ist mit einem
+  selbst gebauten ISO (grldr und menu.lst) in QEMU bis zum Menü geprüft, nicht mit einem echten
+  Grub4DOS-ISO einer Distribution.
 - Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
   Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
@@ -85,7 +90,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 1. Echte Sticks: Der Intenso-Teststick (64 GB) ist defekt, siehe unten. Mit einem anderen Stick
    Windows-, exFAT- und Persistenz-Stick schreiben und an einem PC starten.
 2. BIOS-Start mit GRUB an einem ISO mit upstream-GRUB testen
-3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, weitere Sprachen
+3. Andere Persistenz-Varianten (z. B. Fedora), weitere Sprachen
 
 ## Test am echten Stick (2026-12-19)
 

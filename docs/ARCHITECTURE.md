@@ -25,6 +25,7 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/surface.rs      Blockprüfung und Kapazitätsprobe
   src/syslinux.rs     SYSLINUX auf FAT32 installieren (aus syslxmod.c und setadv.c übertragen)
   src/grub2.rs        GRUB-Version eines ISOs erkennen, boot.img und core.img für den BIOS-Start
+  src/grub4dos.rs     Lader von Grub4DOS für MBR und die Sektoren dahinter, grldr
   src/freedos.rs      FreeDOS-Dateien, CONFIG.SYS und AUTOEXEC.BAT, Bootcode aus ms-sys
   src/uefi_shell.rs   UEFI-Shell als Standard-Startdatei auf FAT32
   src/secureboot.rs   Authenticode-Hash, Prüfung gegen DBX und SBAT
