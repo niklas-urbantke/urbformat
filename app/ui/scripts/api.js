@@ -45,11 +45,12 @@ export async function chooseImage() {
   return typeof selected === "string" ? selected : null;
 }
 
-/** Zieldatei einer Sicherung; .vhd ergibt ein VHD, alles andere ein Roh-Image. */
+/** Zieldatei einer Sicherung; .vhdx ergibt ein VHDX, .vhd ein VHD, alles andere ein Roh-Image. */
 export async function chooseBackupFile(defaultName) {
   const selected = await save({
     defaultPath: defaultName,
     filters: [
+      { name: "VHDX (ohne leere Bereiche, Windows bindet es direkt ein)", extensions: ["vhdx"] },
       { name: "VHD (Windows bindet es direkt ein)", extensions: ["vhd"] },
       { name: "Roh-Image", extensions: ["img"] },
     ],

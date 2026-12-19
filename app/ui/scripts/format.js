@@ -34,6 +34,11 @@ export function describeImage(info) {
     rows.push(["Typ", `Disk-Image (${kind.Disk.partition_table})`]);
   } else if (kind.Compressed) {
     rows.push(["Typ", `Komprimiertes Image (${kind.Compressed})`]);
+  } else if (kind.VirtualDisk) {
+    const disk = kind.VirtualDisk;
+    rows.push(["Typ", `Virtuelle Festplatte (${disk.format.toUpperCase()})`]);
+    rows.push(["Größe der Platte", formatSize(disk.size)]);
+    rows.push(["Partitionstabelle", disk.partition_table ?? "keine"]);
   }
   return rows;
 }
@@ -55,6 +60,11 @@ export function summarizeImage(info) {
   }
   if (kind.Compressed) {
     return `Komprimiertes Image (${kind.Compressed}), ${size}`;
+  }
+  if (kind.VirtualDisk) {
+    const disk = kind.VirtualDisk;
+    const table = disk.partition_table ? `mit ${disk.partition_table}-Partitionstabelle` : "ohne Partitionstabelle";
+    return `${disk.format.toUpperCase()} ${table}, Platte ${formatSize(disk.size)}, Datei ${size}`;
   }
   return `Unbekanntes Format, ${size}`;
 }

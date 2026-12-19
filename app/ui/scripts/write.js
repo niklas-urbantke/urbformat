@@ -112,7 +112,7 @@ async function backup() {
     return;
   }
   const name = (device.model || "Laufwerk").trim().replace(/[^\w.-]+/g, "_");
-  const path = await chooseBackupFile(`${name}.vhd`);
+  const path = await chooseBackupFile(`${name}.vhdx`);
   if (!path) {
     return;
   }

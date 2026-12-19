@@ -50,7 +50,7 @@ function modesFor(info) {
     // Hybride ISOs starten im DD-Modus auch per BIOS, das kann der ISO-Modus noch nicht.
     return kind.Iso.hybrid ? ["dd", "iso"] : ["iso"];
   }
-  if (kind.Disk || kind.Compressed) {
+  if (kind.Disk || kind.Compressed || kind.VirtualDisk) {
     return ["dd"];
   }
   return [];
