@@ -80,6 +80,20 @@ Die Oberfläche nutzt das eigene Design-System urbDesign (Repo `urbdesign-basic`
 Formatierungsoptionen, Status, Start und Schließen. Abstände bewusst kompakt, weil es ein
 Werkzeugfenster ist. Oberflächentexte vorerst auf Deutsch, Übersetzungen folgen.
 
+### D-013: Kein eigener privilegierter Helfer (2026-12-19)
+
+Statt eines eigenen Root-Prozesses nutzt urbformat, was das System mitbringt: unter Linux udisks2
+(Aushängen und Öffnen, Freigabe über polkit), unter macOS authopen, unter Windows ein
+Anwendungsmanifest mit Administratorrechten wie bei Rufus. Das spart einen eigenen Prozess mit
+Root-Rechten, den man absichern und installieren müsste. Mit Root gestartet greift urbformat direkt
+auf die Laufwerke zu.
+
+### D-014: Eigener FAT32-Schreiber (2026-12-19)
+
+FAT32 wird selbst geschrieben, zusammenhängend und in einem Durchgang. Die Bibliothek fatfs legte
+für „.“ und „..“ lange Dateinamen an, was fsck.fat als Fehler meldet. fatfs dient nur noch als
+unabhängiger Leser zum Prüfen.
+
 ## Offen
 
 ### O-4: Windows To Go

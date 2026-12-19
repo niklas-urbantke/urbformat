@@ -4,41 +4,52 @@ Stand: 2026-12-19
 
 ## Wo das Projekt steht
 
-Phase 0 ist abgeschlossen, Phase 1 läuft (siehe `PLAN.md`).
+Phase 1 ist abgeschlossen, Phase 2 (ISO-Modus) läuft, aus Phase 4 sind Blockprüfung und Sichern
+schon da (siehe `PLAN.md`).
 
-Vorhanden:
+Vorhanden und am echten USB-Stick (Linux) getestet:
 
-- Cargo-Workspace mit `crates/core`, `crates/platform`, `crates/cli` und `app/src-tauri`
-- Kern: Prüfsummen, Image-Erkennung, Entpacken (gz, xz, bz2, zstd), DD-Schreiben mit
-  Sektor-Padding, Löschen alter Backup-GPT und Verifizierung
-- Plattformschicht Linux: Laufwerke aus sysfs, Systemlaufwerke werden erkannt (auch über LUKS, LVM,
-  Btrfs und Swap), externe USB-Festplatten nur auf Wunsch, Öffnen mit `O_EXCL` und erneuter Prüfung
-- Kommandozeile `urbformat` mit `list`, `inspect`, `hash`, `write`
-- Oberfläche (Tauri 2, urbDesign, Aufbau nach Rufus): eigene Titelleiste statt Systemrahmen,
-  Laufwerksliste, Image-Auswahl mit Erkennung, Prüfsummen. Noch nicht umgesetzte Optionen sind
-  sichtbar, aber gesperrt.
-- CI-Workflow für Linux, Windows und macOS (`.github/workflows/ci.yml`)
-- Gepusht nach `origin/main` (GitHub)
-- Regelprüfung per Git-Hook, inzwischen auch für die Token-Regeln von urbDesign
+- **DD-Modus** aus Roh-Images und gz, xz, bz2, zstd, mit Verifizierung
+- **ISO-Modus** für Linux-ISOs: ISO 9660 mit Rock Ridge und Joliet lesen, MBR oder GPT anlegen,
+  eigenes FAT32 schreiben, Dateien kopieren, Bezeichnung in Bootloader-Konfigurationen anpassen,
+  Ergebnis zurücklesen und vergleichen. Startet per UEFI, beim BIOS-Start erscheint ein Hinweis.
+- **Formatieren** ohne Bootfähigkeit (eine FAT32-Partition)
+- **Blockprüfung**: Kapazitätsprobe gegen gefälschte Sticks, danach 1 bis 4 Durchgänge mit Testmuster
+- **Sichern** eines Laufwerks als Roh-Image (`urbformat backup`)
+- **Prüfsummen** MD5, SHA-1, SHA-256, SHA-512
+- **Ohne Root unter Linux**: Aushängen und Öffnen über udisks2, polkit fragt nach dem Passwort
+- **Kommandozeile** `list`, `inspect`, `hash`, `write`, `format`, `check`, `backup`
+- **Oberfläche** (Tauri 2, urbDesign, Aufbau nach Rufus): Laufwerksliste, Startart Image oder
+  „Nicht bootfähig“, ISO- oder DD-Modus, Partitionsschema, Bezeichnung, Blockprüfung, Prüfen nach
+  dem Schreiben, Fortschritt mit Geschwindigkeit, Abbruch, Bestätigungsdialog
+- **Windows und macOS**: Laufwerkszugriff geschrieben (DeviceIoControl mit Sperren der Volumes bzw.
+  diskutil und authopen), lokal nur für diese Ziele kompiliert. Der Workflow
+  `.github/workflows/drive-tests.yml` testet ihn auf einer VHD bzw. RAM-Disk, gelaufen ist er
+  noch nicht.
+- Boot-Test in QEMU für BIOS und UEFI (`tests/boot/boot_test.py`)
 
-Tests: 35 Rust-Tests, 30 Tests für die Regelprüfung.
+Tests: 62 im Kern, 9 in den Jobs, 20 in der Plattformschicht, 4 in der Kommandozeile, 1 in der
+Oberfläche, dazu die Tests der Regelprüfung.
 
 ## Bekannte Lücken
 
-- Windows und macOS: Plattformschicht ist nur ein Platzhalter (`crates/platform/src/unsupported.rs`)
-- Privilegierter Helfer fehlt. Die Kommandozeile muss deshalb mit Root-Rechten laufen, die
-  Oberfläche kann noch nicht schreiben.
-- ZIP-Archive als Image werden noch nicht unterstützt
-- Fortschritt in der Oberfläche nur als unbestimmte Anzeige, kein Prozentwert
-- Oberflächentexte sind fest auf Deutsch, die Kommandozeile auf Englisch. Übersetzungen fehlen.
-- Abbruch per Strg+C in der Kommandozeile bricht hart ab
-- Platzhalter-Icon, kein echtes Logo
-- Titelleiste unter Windows und macOS nur über die Plattform-Konfiguration vorbereitet, dort noch
-  nicht gesehen. Unter Linux fehlen dem rahmenlosen Fenster Schatten und Ziehkanten zum Vergrößern.
+- ISO-Modus startet nur per UEFI. BIOS-Start (Syslinux installieren) fehlt.
+- ISOs mit Dateien über 4 GB (Windows) werden abgelehnt: NTFS, UEFI:NTFS und Windows-Sticks fehlen.
+- Weitere Dateisysteme (exFAT, NTFS, ext) sind in der Oberfläche gesperrt.
+- Persistenz, FreeDOS, Secure-Boot-Prüfung, Sichern als VHD/VHDX fehlen.
+- Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
+- Ein echter Klick in der Oberfläche bis zum Schreiben auf den Stick ist nicht automatisiert
+  getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft, die Jobs über die
+  Kommandozeile am Stick.
+- Oberflächentexte fest auf Deutsch, Kommandozeile auf Englisch. Übersetzungen fehlen.
+- Abbruch per Strg+C in der Kommandozeile bricht hart ab.
+- Platzhalter-Icon, kein echtes Logo. Unter Linux fehlen dem rahmenlosen Fenster Schatten und
+  Ziehkanten.
+- ZIP-Archive als Image werden nicht unterstützt.
 
 ## Nächster Schritt
 
-1. Privilegierter Helfer (Linux zuerst über polkit), damit die Oberfläche schreiben kann
-2. Schreiben aus der Oberfläche mit echtem Fortschritt und Abbruch
-3. Plattformschicht für Windows und macOS
-4. Danach Phase 2: ISO-Modus für Linux-ISOs
+1. `drive-tests.yml` nach dem nächsten Push starten und Windows und macOS nachbessern
+2. BIOS-Start im ISO-Modus: Syslinux auf FAT32 installieren
+3. Phase 3: NTFS schreiben, UEFI:NTFS, Windows-Installationssticks
+4. Persistenz für Linux-Live-Sticks

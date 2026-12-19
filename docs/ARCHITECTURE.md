@@ -6,20 +6,33 @@ den heutigen Stand.
 ## Ordnerstruktur
 
 ```
-crates/core/        urbformat-core: plattformunabhängiger Kern
+crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Datenströme
   src/hash.rs         Prüfsummen in einem Durchlauf
   src/image.rs        Image-Erkennung anhand der ersten Bytes
   src/source.rs       Image als Datenstrom, Entpacken, Fortschritt
   src/write.rs        DD-Schreiben und Verifizieren
+  src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen
+  src/partition.rs    MBR und GPT planen und schreiben
+  src/bootcode.rs     Kleiner BIOS-Bootcode, der einen Hinweis ausgibt
+  src/filesystem/     Eigener FAT32-Schreiber, Lesen zum Prüfen (fatfs), Partitionsausschnitt
+  src/aligned.rs      Blockweise ausgerichteter Zugriff (rohe Laufwerke unter Windows und macOS)
+  src/surface.rs      Blockprüfung und Kapazitätsprobe
   src/progress.rs     Fortschritt und Abbruch
 crates/platform/    urbformat-platform: Laufwerkszugriff je Betriebssystem
   src/device.rs       Laufwerksmodell und Schutzregeln
-  src/linux/          sysfs, mountinfo, Aushängen, Öffnen
-  src/unsupported.rs  Platzhalter für Windows und macOS
+  src/drive_file.rs   Geöffnetes Laufwerk, hält bei Bedarf Sperren (Windows)
+  src/linux/          sysfs, mountinfo, udisks2 (ohne Root), direktes Öffnen (mit Root)
+  src/windows/        DeviceIoControl, Volumes sperren und aushängen
+  src/macos/          diskutil, authopen, /dev/rdiskN
+  src/fd_passing.rs   Dateideskriptor über einen Socket empfangen (authopen)
+  src/unsupported.rs  Platzhalter für andere Systeme
+crates/jobs/        urbformat-jobs: komplette Abläufe für Kommandozeile und Oberfläche
+                    (dd, iso, format, check, backup), Ziel öffnen, Synchronisieren
 crates/cli/         Kommandozeile, ein Modul je Unterbefehl unter src/commands/
-app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Kern
+app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
 app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/
 app/ui/vendor/      Unverändert übernommene Fremddateien (urbDesign)
+tests/boot/         Test-ISO bauen und Images in QEMU starten (BIOS und UEFI)
 scripts/            Regelprüfung und ihre Tests
 ```
 
@@ -28,7 +41,10 @@ scripts/            Regelprüfung und ihre Tests
 - Design-System urbDesign (D-012): Tokens und Komponenten kommen aus `app/ui/vendor/urbdesign/`.
   Eigene Styles benutzen nur semantische Tokens, die Regelprüfung erzwingt das.
 - Ebenenfolge `tokens, base, components, app`, festgelegt in `styles/layers.css`.
-- Je Bereich ein JavaScript-Modul: `devices.js`, `image.js`, `status.js`. `api.js` kapselt Tauri.
+- Je Bereich ein JavaScript-Modul: `devices.js`, `image.js`, `options.js`, `write.js`, `status.js`,
+  `window.js`. `api.js` kapselt Tauri.
+- Getestet wird der Ablauf im Browser mit einem nachgebildeten `window.__TAURI__`, weil sich das
+  WebKit-Fenster unter Wayland nicht fernsteuern lässt.
 
 ## Grundsätze
 
@@ -40,8 +56,9 @@ scripts/            Regelprüfung und ihre Tests
   bzw. in eine Image-Datei geschrieben. Kein Einhängen durch das Betriebssystem, keine Abhängigkeit von
   `mkfs`, `diskutil` oder den Windows-Formatierungsfunktionen. Dadurch verhält sich jede Plattform
   gleich, und alles lässt sich gegen Image-Dateien testen.
-- **Minimale Rechte:** Nur der privilegierte Helfer hat Schreibzugriff auf Laufwerke. Oberfläche und
-  Kommandozeile laufen ohne erhöhte Rechte.
+- **Minimale Rechte, ohne eigenen Helfer (D-013):** Unter Linux öffnet udisks2 das Laufwerk nach
+  Freigabe über polkit, unter macOS authopen. Unter Windows startet die Oberfläche mit
+  Administratorrechten, wie Rufus.
 - **Planen, dann ausführen:** Aus Image, Laufwerk und Optionen entsteht zuerst ein vollständiger
   Schreibplan. Erst nach Bestätigung führt der Helfer ihn aus. So lässt sich der Plan anzeigen, testen
   und im Trockenlauf prüfen.
@@ -64,7 +81,7 @@ scripts/            Regelprüfung und ihre Tests
    Plattformschicht: Laufwerke, Rechte, Sperren, Roh-I/O
      (Windows | macOS | Linux)
                   |
-   Privilegierter Helfer (eigener Prozess)
+   Rechte: udisks2/polkit | authopen | Administrator
 ```
 
 ## Module
@@ -81,7 +98,6 @@ scripts/            Regelprüfung und ihre Tests
 | `verify` | Prüfsummen, Bad-Blocks-Test, Kapazitätstest, Secure-Boot-Prüfung (DBX, SBAT) |
 | `backup` | Laufwerk als DD, VHD, VHDX oder ISO sichern |
 | `platform` | Laufwerke auflisten, Rechte, Sperren und Aushängen, Roh-I/O pro Betriebssystem |
-| `helper` | Privilegierter Prozess: nimmt einen Schreibplan an, prüft ihn und führt ihn aus |
 | `app` | Jobs, Fortschritt, Abbruch, Einstellungen, Log; gemeinsame Basis von GUI und CLI |
 | `cli` | Kommandozeile |
 | `ui` | Grafische Oberfläche, Styles ausschließlich in eigenen CSS-Dateien |
@@ -90,10 +106,9 @@ scripts/            Regelprüfung und ihre Tests
 ## Sicherheitsregeln für Laufwerke
 
 - Systemlaufwerke und Laufwerke mit eingehängtem System- oder Home-Verzeichnis sind nie auswählbar.
-- Der Helfer prüft das Ziellaufwerk unmittelbar vor dem Schreiben erneut (Größe, Seriennummer, Pfad),
+- Unmittelbar vor dem Schreiben wird das Ziellaufwerk erneut geprüft (Größe, Seriennummer, Pfad),
   damit kein zwischenzeitlich getauschtes Laufwerk überschrieben wird.
 - Vor dem Schreiben eine Bestätigung mit Laufwerksname, Größe und Hinweis auf Datenverlust.
-- Der Helfer nimmt nur Schreibpläne an, keine beliebigen Befehle.
 
 ## Externe Bausteine (Kandidaten)
 

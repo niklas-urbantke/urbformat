@@ -3,9 +3,9 @@
 Werkzeug zum Erstellen bootfähiger USB-Laufwerke für Windows, macOS und Linux.
 
 urbformat schreibt ISO- und Disk-Images auf USB-Laufwerke, erstellt Installationssticks für Windows und
-Linux, formatiert Laufwerke und prüft sie auf Fehler. Funktionsumfang und Teile des Codes stammen aus
-[Rufus](https://github.com/pbatard/rufus) von Pete Batard. urbformat bringt diesen Funktionsumfang auf
-alle drei Plattformen.
+Linux, formatiert Laufwerke und prüft sie auf Fehler. Funktionsumfang und Aufbau orientieren sich an
+[Rufus](https://github.com/pbatard/rufus) von Pete Batard, urbformat bringt sie auf alle drei
+Plattformen. Übernommener Code ist in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) nachgewiesen.
 
 | Hell | Dunkel |
 |---|---|
@@ -13,17 +13,21 @@ alle drei Plattformen.
 
 ## Status
 
-Frühe Entwicklung. Funktionsfähig sind bisher:
+In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 
-- Laufwerkserkennung unter Linux mit Schutz von System- und Backup-Laufwerken
-- Erkennung von Images: ISO 9660, ISOHybrid, El Torito, MBR, GPT und komprimierte Images
-- Schreiben im DD-Modus über die Kommandozeile, auch aus gz, xz, bz2 und zstd, mit Verifizierung
+- Schreiben im DD-Modus, auch aus gz, xz, bz2 und zstd, mit Prüfung nach dem Schreiben
+- ISO-Modus für Linux-ISOs: Partitionstabelle MBR oder GPT, FAT32, Dateien kopieren. Der Stick
+  startet per UEFI und bleibt beschreibbar.
+- Formatieren ohne Bootfähigkeit
+- Prüfung auf defekte Blöcke und gefälschte Kapazität
+- Sichern eines Laufwerks als Image
 - Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
-- Grafische Oberfläche mit eigener Titelleiste, hellem und dunklem Design, Laufwerksliste,
-  Image-Erkennung und Prüfsummen
+- Kein Start mit Root nötig: Rechte fragt das System über polkit ab
 
-Schreiben aus der Oberfläche, der ISO-Modus sowie Windows und macOS folgen. Den genauen Stand
-beschreibt [docs/STATUS.md](docs/STATUS.md), den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).
+Für Windows und macOS ist der Laufwerkszugriff geschrieben, aber noch nicht auf echter Hardware
+getestet. Es fehlen noch der BIOS-Start im ISO-Modus, Windows-Installationssticks, weitere
+Dateisysteme, Persistenz und FreeDOS. Den genauen Stand beschreibt [docs/STATUS.md](docs/STATUS.md),
+den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).
 
 ## Kommandozeile
 
@@ -40,12 +44,29 @@ urbformat hash ubuntu.iso -a sha256
 ```
 
 ```bash
-sudo urbformat write ubuntu.iso /dev/sdX --verify
+urbformat write ubuntu.iso /dev/sdX --verify
 ```
 
-`write` fragt vor dem Überschreiben nach und verweigert Systemlaufwerke. Feste Laufwerke und externe
-Festplatten sind nur mit `--include-fixed` erlaubt. Statt eines Laufwerks kann auch eine Datei als Ziel
-angegeben werden.
+```bash
+urbformat write debian.iso /dev/sdX --mode iso --scheme gpt
+```
+
+```bash
+urbformat format /dev/sdX --label DATEN
+```
+
+```bash
+urbformat check /dev/sdX --passes 2
+```
+
+```bash
+urbformat backup /dev/sdX stick.img
+```
+
+Vor dem Überschreiben fragt urbformat nach, Systemlaufwerke verweigert es. Feste Laufwerke und
+externe Festplatten sind nur mit `--include-fixed` erlaubt. Statt eines Laufwerks kann auch eine
+Datei als Ziel angegeben werden. `write` wählt den Modus selbst: ISOHybrid-Images und Disk-Images
+im DD-Modus, andere ISOs im ISO-Modus.
 
 ## Bauen
 

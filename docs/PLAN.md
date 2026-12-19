@@ -98,14 +98,14 @@ Windows-Anpassungen, Secure-Boot-Prüfung, Übersetzungen und Bootcode-Daten.
 | Phase | Inhalt |
 |---|---|
 | 0 | Tech-Stack festlegen, Projektgerüst, Build und Tests für alle drei Plattformen in der CI |
-| 1 | Laufwerkserkennung mit Schutzregeln, privilegierter Helfer, DD-Modus, Prüfsummen, Kommandozeile |
+| 1 | Laufwerkserkennung mit Schutzregeln, Rechte ohne Root-Start (D-013), DD-Modus, Prüfsummen, Kommandozeile |
 | 2 | ISO-Modus für Linux-ISOs, MBR/GPT, alle Dateisysteme, Syslinux und GRUB, Persistenz |
 | 3 | Windows-Installationsmedien, UEFI-Boot von NTFS, Windows-11-Optionen |
 | 4 | Bad-Blocks-Test, Images sichern, Secure-Boot-Prüfung, FreeDOS, Grub4DOS, UEFI-Shell |
 | 5 | Grafische Oberfläche fertigstellen, Übersetzungen, Pakete und Releases für alle Plattformen |
 | 6 | Optional: Windows To Go |
 
-Welche Phasen den ersten Meilenstein bilden, ist noch offen.
+Den ersten Meilenstein bilden die Phasen 0 bis 2 (D-011).
 
 ## Teststrategie
 
