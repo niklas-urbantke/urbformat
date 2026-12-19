@@ -135,7 +135,7 @@ function applyMode() {
   if (revoked.length > 0) {
     // Gilt für DD- und ISO-Modus, die Bootloader sind dieselben.
     const names = revoked.map((loader) => loader.path).join(", ");
-    modeHint.textContent += ` Achtung: ${names} ist für Secure Boot gesperrt, der Stick startet nur mit ausgeschaltetem Secure Boot.`;
+    modeHint.textContent += ` Achtung: ${names} ist für Secure Boot gesperrt. PCs mit aktuellen Secure-Boot-Updates starten den Stick nur mit ausgeschaltetem Secure Boot.`;
   }
   document.dispatchEvent(new Event("selection-change"));
 }

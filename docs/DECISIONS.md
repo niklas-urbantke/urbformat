@@ -112,8 +112,11 @@ sind nur die Layouts aus KEYBOARD.SYS (westeuropäische Sprachen), wie bei Rufus
 ### D-017: Secure-Boot-Prüfung mit mitgelieferten Sperrlisten (2026-12-19)
 
 DBX von Microsoft und SBAT-Stand von shim liegen im Programm, es wird nichts nachgeladen. Geprüft
-werden alle .efi-Dateien eines ISOs. Rufus prüft zusätzlich die SVN von Windows-Bootmanagern und
-widerrufene Zertifikate, das fehlt noch und kommt mit den Windows-Sticks (Phase 3).
+werden alle .efi-Dateien eines ISOs. Wie Rufus prüft urbformat zusätzlich die Sicherheitsversion
+(SVN) von Windows-Bootmanagern gegen den Mindeststand aus Rufus (11.0, Stand 2025-05-10). Die Prüfung
+widerrufener Zertifikate (PCA 2011) schaltet Rufus nur im Expertenmodus ein, weil Microsoft den
+Widerruf noch nicht erzwingt; urbformat lässt sie bis dahin weg. Die SSP-Liste von Rufus stammt aus
+dem laufenden Windows und fehlt auf den anderen Systemen, sie entfällt ebenfalls.
 
 ### D-018: Eigener NTFS-Schreiber (2026-12-19)
 

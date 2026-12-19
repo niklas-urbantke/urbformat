@@ -9,6 +9,7 @@ Geänderte Dateien bekommen zusätzlich einen kurzen Hinweis auf die Änderung m
 | Datei im Projekt | Herkunft | Version/Commit | Lizenz | Geändert |
 |---|---|---|---|---|
 | `app/ui/vendor/urbdesign/tokens.css`, `components.css`, `icons.svg`, `theme.js` | [urbdesign-basic](https://github.com/niklas-urbantke/urbdesign-basic), eigenes Design-System | `2c9b6d9` (2026-09-14) | eigenes Projekt, keine Lizenzdatei | nein |
+| `crates/core/src/secureboot.rs` (SVN-Prüfung) | Ablauf und Mindeststand wie `IsRevokedBySvn` in Rufus `src/hash.c` und `db_sbat_level_txt` in `src/db.h` (`BOOTMGRSECURITYVERSIONNUMBER,0xB0000`), neu geschrieben | Rufus `bed2c33669` (db.h) | GPL-3.0-or-later (Vorlage) | neu geschrieben, kein übernommener Text |
 | `crates/core/src/secureboot.rs` (Hash-Berechnung) | Ablauf wie `efi_image_parse` in Rufus `src/hash.c` (aus u-boot `efi_image_loader.c`), nach der Authenticode-Spezifikation neu geschrieben | Rufus `067e3d382a` | GPL-2.0-or-later (Vorlage) | neu geschrieben, kein übernommener Text |
 | `crates/core/src/filesystem/ntfs/` | Aufbau der Systemdateien wie `mkntfs.c` aus [ntfs-3g](https://github.com/tuxera/ntfs-3g) (`mkntfs_create_root_structures`, `sd.c`, `layout.h`), in Rust neu geschrieben | ntfs-3g `02314e9497` | GPL-2.0-or-later (Vorlage) | neu geschrieben, kein übernommener Text |
 | `crates/core/src/syslinux.rs` | SYSLINUX, `libinstaller/syslxmod.c` und `libinstaller/setadv.c`, nach Rust übertragen | 6.04-pre1 | GPL-2.0-or-later | ja, 2026-12-19: nur FAT32, ohne RAID-, Stupid- und Unterverzeichnis-Modus |

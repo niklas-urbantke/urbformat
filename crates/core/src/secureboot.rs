@@ -8,6 +8,9 @@
 //! - the DBX from Microsoft: SHA-256 Authenticode hashes of revoked binaries,
 //! - the SBAT level from shim: minimum generations per component (grub, shim, ...).
 //!
+//! Windows boot managers also carry a security version number (SVN) as a
+//! resource; PCs with the mitigations against BlackLotus refuse older ones.
+//!
 //! The hash computation follows the Authenticode specification ("Windows
 //! Authenticode Portable Executable Signature Format"), as do u-boot and
 //! Rufus (efi_image_parse in hash.c).
@@ -25,6 +28,14 @@ const SBAT_LEVELS: &str = include_str!("../assets/secureboot/SbatLevel_Variable.
 /// EFI_CERT_SHA256_GUID c1c41626-504c-4092-aca9-41f936934328, as stored on disk.
 const CERT_SHA256: [u8; 16] = [0x26, 0x16, 0xc4, 0xc1, 0x4c, 0x50, 0x92, 0x40, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43, 0x28];
 
+/// Minimum SVN of the Windows boot manager (major in the upper 16 bits), as
+/// Rufus checks it (src/db.h, entry BOOTMGRSECURITYVERSIONNUMBER, 2025-05-10).
+const BOOTMGR_MIN_SVN: u32 = 0xB_0000;
+/// Name of the resource that holds the SVN of the Windows boot manager.
+const SVN_RESOURCE: &str = "BOOTMGRSECURITYVERSIONNUMBER";
+/// Resource directories nest three levels deep (type, name, language).
+const MAX_RESOURCE_DEPTH: usize = 4;
+
 const MACHINE_I386: u16 = 0x014c;
 const MACHINE_ARM: u16 = 0x01c2;
 const MACHINE_ARMNT: u16 = 0x01c4;
@@ -38,6 +49,8 @@ pub enum Revocation {
     Dbx,
     /// A component is older than the SBAT level allows.
     Sbat { component: String, generation: u32, minimum: u32 },
+    /// The security version of the Windows boot manager is too old.
+    Svn { version: u32, minimum: u32 },
 }
 
 impl std::fmt::Display for Revocation {
@@ -47,6 +60,14 @@ impl std::fmt::Display for Revocation {
             Revocation::Sbat { component, generation, minimum } => {
                 write!(f, "SBAT generation {generation} of {component} is below the required {minimum}")
             }
+            Revocation::Svn { version, minimum } => write!(
+                f,
+                "security version {}.{} of the Windows boot manager is below the required {}.{}",
+                version >> 16,
+                version & 0xffff,
+                minimum >> 16,
+                minimum & 0xffff
+            ),
         }
     }
 }
@@ -61,6 +82,8 @@ fn u32_at(data: &[u8], offset: usize) -> Option<u32> {
 
 struct Section {
     name: [u8; 8],
+    virtual_size: usize,
+    virtual_address: usize,
     raw_size: usize,
     raw_offset: usize,
 }
@@ -73,6 +96,8 @@ struct PeImage {
     security_entry: Option<usize>,
     header_size: usize,
     certificate_size: usize,
+    /// RVA of the resource directory, 0 without resources.
+    resources: usize,
     sections: Vec<Section>,
 }
 
@@ -95,7 +120,9 @@ impl PeImage {
             _ => return None,
         };
         let header_size = u32_at(data, optional + 60)? as usize;
-        let security_entry = (u32_at(data, rva_count_offset)? > 4).then_some(directory + 4 * 8);
+        let directories = u32_at(data, rva_count_offset)?;
+        let security_entry = (directories > 4).then_some(directory + 4 * 8);
+        let resources = if directories > 2 { u32_at(data, directory + 2 * 8)? as usize } else { 0 };
         let certificate_size = match security_entry {
             Some(entry) => u32_at(data, entry + 4)? as usize,
             None => 0,
@@ -106,6 +133,8 @@ impl PeImage {
             let header = data.get(table + index * 40..table + (index + 1) * 40)?;
             sections.push(Section {
                 name: header[..8].try_into().ok()?,
+                virtual_size: u32_at(header, 8)? as usize,
+                virtual_address: u32_at(header, 12)? as usize,
                 raw_size: u32_at(header, 16)? as usize,
                 raw_offset: u32_at(header, 20)? as usize,
             });
@@ -113,7 +142,25 @@ impl PeImage {
         if header_size > data.len() || certificate_size > data.len() {
             return None;
         }
-        Some(PeImage { machine, checksum_offset: optional + 64, security_entry, header_size, certificate_size, sections })
+        Some(PeImage { machine, checksum_offset: optional + 64, security_entry, header_size, certificate_size, resources, sections })
+    }
+
+    /// File offset of a relative virtual address.
+    fn offset(&self, rva: usize) -> Option<usize> {
+        let section = self
+            .sections
+            .iter()
+            .find(|s| rva >= s.virtual_address && rva < s.virtual_address + s.virtual_size.max(s.raw_size))?;
+        Some(section.raw_offset + (rva - section.virtual_address))
+    }
+
+    /// Data of the resource with this name, at any level of the resource tree.
+    fn resource<'a>(&self, data: &'a [u8], name: &str) -> Option<&'a [u8]> {
+        let root = self.offset(self.resources).filter(|_| self.resources != 0)?;
+        let wanted: Vec<u16> = name.encode_utf16().collect();
+        let (rva, size) = find_resource(data, root, 0, &wanted, MAX_RESOURCE_DEPTH)?;
+        let start = self.offset(rva)?;
+        data.get(start..start + size)
     }
 
     fn section<'a>(&self, data: &'a [u8], name: &str) -> Option<&'a [u8]> {
@@ -225,6 +272,68 @@ fn check_sbat(entries: &[(String, u32)], level: &[(String, u32)]) -> Option<Revo
     })
 }
 
+/// Bit that marks names and subdirectories in resource directory entries.
+const RESOURCE_FLAG: u32 = 0x8000_0000;
+
+/// Searches a resource directory (offsets relative to its root) for an entry
+/// with this name and returns RVA and size of the first data below it.
+fn find_resource(data: &[u8], root: usize, directory: usize, name: &[u16], depth: usize) -> Option<(usize, usize)> {
+    if depth == 0 {
+        return None;
+    }
+    let base = root + directory;
+    let count = usize::from(u16_at(data, base + 12)?) + usize::from(u16_at(data, base + 14)?);
+    for index in 0..count {
+        let entry = base + 16 + index * 8;
+        let id = u32_at(data, entry)?;
+        let target = u32_at(data, entry + 4)?;
+        let matches = id & RESOURCE_FLAG != 0 && {
+            let string = root + (id & !RESOURCE_FLAG) as usize;
+            let length = usize::from(u16_at(data, string)?);
+            (0..length).map(|i| u16_at(data, string + 2 + 2 * i)).collect::<Option<Vec<u16>>>()? == name
+        };
+        let subdirectory = (target & RESOURCE_FLAG != 0).then_some((target & !RESOURCE_FLAG) as usize);
+        let found = match (matches, subdirectory) {
+            (true, Some(sub)) => first_resource(data, root, sub, depth - 1),
+            (true, None) => resource_data(data, root + target as usize),
+            (false, Some(sub)) => find_resource(data, root, sub, name, depth - 1),
+            (false, None) => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+fn first_resource(data: &[u8], root: usize, directory: usize, depth: usize) -> Option<(usize, usize)> {
+    if depth == 0 {
+        return None;
+    }
+    let base = root + directory;
+    let count = usize::from(u16_at(data, base + 12)?) + usize::from(u16_at(data, base + 14)?);
+    (0..count).find_map(|index| {
+        let target = u32_at(data, base + 16 + index * 8 + 4)?;
+        if target & RESOURCE_FLAG != 0 {
+            first_resource(data, root, (target & !RESOURCE_FLAG) as usize, depth - 1)
+        } else {
+            resource_data(data, root + target as usize)
+        }
+    })
+}
+
+/// IMAGE_RESOURCE_DATA_ENTRY: RVA and size of the data.
+fn resource_data(data: &[u8], entry: usize) -> Option<(usize, usize)> {
+    Some((u32_at(data, entry)? as usize, u32_at(data, entry + 4)? as usize))
+}
+
+/// Security version of a Windows boot manager, `None` for other binaries.
+fn boot_manager_svn(image: &PeImage, data: &[u8]) -> Option<u32> {
+    let value = image.resource(data, SVN_RESOURCE)?;
+    // Rufus erwartet genau einen 32-Bit-Wert, alles andere wird ignoriert.
+    if value.len() == 4 { u32_at(value, 0) } else { None }
+}
+
 /// Checks one EFI binary against the bundled lists. `None` if it is not
 /// revoked or no PE file at all.
 pub fn check(data: &[u8]) -> Option<Revocation> {
@@ -234,8 +343,13 @@ pub fn check(data: &[u8]) -> Option<Revocation> {
     {
         return Some(Revocation::Dbx);
     }
-    let section = image.section(data, ".sbat")?;
-    check_sbat(&sbat_entries(section), &sbat_level(SBAT_LEVELS))
+    if let Some(section) = image.section(data, ".sbat")
+        && let Some(revocation) = check_sbat(&sbat_entries(section), &sbat_level(SBAT_LEVELS))
+    {
+        return Some(revocation);
+    }
+    let version = boot_manager_svn(&image, data)?;
+    (version < BOOTMGR_MIN_SVN).then_some(Revocation::Svn { version, minimum: BOOTMGR_MIN_SVN })
 }
 
 #[cfg(test)]
@@ -302,5 +416,43 @@ mod tests {
         assert!(matches!(check(&old), Some(Revocation::Sbat { component, generation: 3, .. }) if component == "grub"));
         let current = sample_pe(b"sbat,1,SBAT Version,sbat,1,x\ngrub,99,Free Software Foundation,grub,2.14,x\n\0", b"x");
         assert_eq!(check(&current), None);
+    }
+
+    /// PE mit einer Ressourcen-Hierarchie wie im Windows-Bootmanager: Name, Sprache, Daten.
+    fn pe_with_svn(svn: u32) -> Vec<u8> {
+        let mut tree = vec![0u8; 0x100];
+        let named = |tree: &mut Vec<u8>, at: usize| tree[at + 12..at + 14].copy_from_slice(&1u16.to_le_bytes());
+        // Wurzel: ein benannter Eintrag, der auf ein Unterverzeichnis zeigt.
+        named(&mut tree, 0);
+        tree[16..20].copy_from_slice(&(RESOURCE_FLAG | 0x40).to_le_bytes());
+        tree[20..24].copy_from_slice(&(RESOURCE_FLAG | 0x20).to_le_bytes());
+        // Unterverzeichnis mit einem Eintrag per Nummer (Sprache), der auf die Daten zeigt.
+        tree[0x20 + 14..0x20 + 16].copy_from_slice(&1u16.to_le_bytes());
+        tree[0x30..0x34].copy_from_slice(&0x409u32.to_le_bytes());
+        tree[0x34..0x38].copy_from_slice(&0x80u32.to_le_bytes());
+        let name: Vec<u16> = SVN_RESOURCE.encode_utf16().collect();
+        tree[0x40..0x42].copy_from_slice(&(name.len() as u16).to_le_bytes());
+        for (i, unit) in name.iter().enumerate() {
+            tree[0x42 + 2 * i..0x44 + 2 * i].copy_from_slice(&unit.to_le_bytes());
+        }
+        tree[0x80..0x84].copy_from_slice(&(0x1000u32 + 0xa0).to_le_bytes());
+        tree[0x84..0x88].copy_from_slice(&4u32.to_le_bytes());
+        tree[0xa0..0xa4].copy_from_slice(&svn.to_le_bytes());
+        let mut data = sample_pe(&tree, b"sig");
+        let optional = 0x98;
+        let section = optional + 240;
+        data[section..section + 8].copy_from_slice(b".rsrc\0\0\0");
+        data[section + 8..section + 12].copy_from_slice(&0x100u32.to_le_bytes());
+        data[section + 12..section + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[optional + 112 + 16..optional + 112 + 20].copy_from_slice(&0x1000u32.to_le_bytes());
+        data
+    }
+
+    #[test]
+    fn checks_windows_boot_manager_svn() {
+        let old = pe_with_svn(0x7_0000);
+        assert_eq!(check(&old), Some(Revocation::Svn { version: 0x7_0000, minimum: BOOTMGR_MIN_SVN }));
+        assert_eq!(check(&pe_with_svn(BOOTMGR_MIN_SVN)), None);
+        assert!(check(&old).unwrap().to_string().contains("7.0"));
     }
 }

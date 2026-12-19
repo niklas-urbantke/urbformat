@@ -24,8 +24,9 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
   Microsoft-Konto, lokales Konto, Sprache und Region, keine Datenerfassung, kein BitLocker.
   Dialog in der Oberfläche nach dem Klick auf Start, Schalter `--win-…` in der Kommandozeile.
 - **FreeDOS-Sticks** (`urbformat format --freedos --keyboard de`), Tastaturlayout nach Sprache (D-016)
-- **Secure-Boot-Prüfung**: alle .efi-Dateien eines ISOs gegen DBX und SBAT, Warnung in
-  `urbformat inspect` und in der Oberfläche (D-017)
+- **Secure-Boot-Prüfung**: alle .efi-Dateien eines ISOs gegen DBX und SBAT, Windows-Bootmanager
+  zusätzlich nach ihrer Sicherheitsversion (SVN), Warnung in `urbformat inspect` und in der
+  Oberfläche (D-017)
 - **Formatieren** ohne Bootfähigkeit (eine FAT32-Partition)
 - **Blockprüfung**: Kapazitätsprobe gegen gefälschte Sticks, danach 1 bis 4 Durchgänge mit Testmuster
 - **Sichern** eines Laufwerks als Roh-Image (`urbformat backup`)
@@ -52,7 +53,8 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
 - Persistenz, Sichern als VHD/VHDX, Grub4DOS und UEFI-Shell fehlen.
-- Secure-Boot-Prüfung ohne SVN- und Zertifikatsprüfung für Windows-Bootmanager.
+- Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
+  Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
 - Ein echter Klick in der Oberfläche bis zum Schreiben auf den Stick ist nicht automatisiert
   getestet. Der Ablauf ist im Browser mit nachgebildetem Backend geprüft, die Jobs über die
@@ -67,7 +69,6 @@ Oberfläche, dazu die Tests der Regelprüfung.
 
 1. Windows-Stick am echten USB-Stick schreiben und an einem PC starten (braucht die Bestätigung
    im Passwortdialog)
-2. Secure Boot: SVN- und Zertifikatsprüfung für Windows-Bootmanager
-3. BIOS-Start für ISOs mit GRUB 2: GRUB-Bootcode und core.img mitliefern
-4. NTFS und exFAT auch beim reinen Formatieren
-5. Persistenz für Linux-Live-Sticks
+2. BIOS-Start für ISOs mit GRUB 2: GRUB-Bootcode und core.img mitliefern
+3. NTFS und exFAT auch beim reinen Formatieren
+4. Persistenz für Linux-Live-Sticks

@@ -32,7 +32,10 @@ pub fn run(path: &Path) -> super::Result {
                 println!("          no BIOS boot: {reason}");
             }
             for loader in &boot.revoked_loaders {
-                println!("warning: {} is revoked, {}. It only starts with Secure Boot switched off.", loader.path, loader.reason);
+                println!(
+                    "warning: {} is revoked ({}). PCs with current Secure Boot updates only start it with Secure Boot switched off.",
+                    loader.path, loader.reason
+                );
             }
         }
         ImageKind::Disk { partition_table } => println!("Type:  disk image with {partition_table:?} partition table"),
