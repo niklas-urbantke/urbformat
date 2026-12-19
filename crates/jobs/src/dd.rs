@@ -11,6 +11,7 @@ use urbformat_core::write::{self, WriteOptions};
 
 use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
+use crate::error::During;
 use crate::{JobError, JobProgress, Phase, Result};
 
 #[derive(Debug, Clone)]
@@ -47,22 +48,28 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
     let mut output = SyncingFile::new(&mut file, job.target.is_device());
     let written = write::write_image(&mut source, &mut output, &options, cancel, &mut |p| {
         on_progress(JobProgress::new(Phase::Writing, p));
-    })?;
+    })
+    .during("writing")?;
 
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
-    crate::syncing::sync(&file, job.target.is_device())?;
+    crate::syncing::sync(&file, job.target.is_device()).during("syncing")?;
 
     if job.verify {
         if job.target.is_device() {
             // Sonst käme die Prüfung aus dem Zwischenspeicher statt von der Hardware.
-            urbformat_platform::drop_caches(&file)?;
+            urbformat_platform::drop_caches(&file).during("dropping caches")?;
         }
+        on_progress(JobProgress { phase: Phase::Verifying, done: 0, total: Some(written) });
         // Das Image endet selten auf einer Sektorgrenze, das Zurücklesen muss es aber.
-        let size = target.capacity.unwrap_or(file.metadata()?.len());
+        let size = match target.capacity {
+            Some(size) => size,
+            None => file.metadata().during("reading the target size")?.len(),
+        };
         let mut device = AlignedDevice::new(&mut file, size, DEFAULT_BLOCK);
         write::verify_image(&job.image, &mut device, written, cancel, &mut |p| {
             on_progress(JobProgress::new(Phase::Verifying, p));
-        })?;
+        })
+        .during("verifying")?;
     }
     Ok(written)
 }

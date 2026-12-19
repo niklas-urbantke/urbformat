@@ -19,6 +19,7 @@ use urbformat_core::progress::{CancelToken, Progress};
 use crate::bios::{self, BiosBoot};
 use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
+use crate::error::During;
 use crate::{JobError, JobProgress, Phase, Result};
 
 /// Boot configuration files larger than this are not searched for the label.
@@ -193,11 +194,11 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     drop(device);
 
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
-    crate::syncing::sync(&file, job.target.is_device())?;
+    crate::syncing::sync(&file, job.target.is_device()).during("syncing")?;
 
     if job.verify {
         if job.target.is_device() {
-            urbformat_platform::drop_caches(&file)?;
+            urbformat_platform::drop_caches(&file).during("dropping caches")?;
         }
         let mut device = AlignedDevice::new(&mut file, capacity, DEFAULT_BLOCK);
         let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
