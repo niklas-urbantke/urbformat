@@ -10,16 +10,19 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/hash.rs         Prüfsummen in einem Durchlauf
   src/image.rs        Image-Erkennung anhand der ersten Bytes
   src/source.rs       Image als Datenstrom, Entpacken, Fortschritt
+  src/zip.rs          ZIP-Archiv mit einer Datei lesen (für den DD-Modus)
   src/write.rs        DD-Schreiben und Verifizieren
   src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen, UDF für Windows-ISOs
   src/partition.rs    MBR und GPT planen und schreiben
   src/bootcode.rs     Kleiner BIOS-Bootcode, der einen Hinweis ausgibt
-  src/filesystem/     Eigene Schreiber für FAT32, NTFS (ntfs/) und exFAT (exfat/), leeres ext3
-                      für Persistenz (ext3/), Lesen zum Prüfen (fatfs, ntfs-Crate, eigener
-                      exFAT-Leser) hinter TreeReader, Partitionsausschnitt
+  src/filesystem/     Eigene Schreiber für FAT32, NTFS (ntfs/) und exFAT (exfat/), leeres
+                      ext2/3/4 zum Formatieren und für Persistenz (ext/), Lesen zum Prüfen
+                      (fatfs, ntfs-Crate, eigener exFAT-Leser) hinter TreeReader,
+                      Partitionsausschnitt
   src/aligned.rs      Blockweise ausgerichteter Zugriff (rohe Laufwerke unter Windows und macOS)
   src/surface.rs      Blockprüfung und Kapazitätsprobe
   src/syslinux.rs     SYSLINUX auf FAT32 installieren (aus syslxmod.c und setadv.c übertragen)
+  src/grub2.rs        GRUB-Version eines ISOs erkennen, boot.img und core.img für den BIOS-Start
   src/freedos.rs      FreeDOS-Dateien, CONFIG.SYS und AUTOEXEC.BAT, Bootcode aus ms-sys
   src/secureboot.rs   Authenticode-Hash, Prüfung gegen DBX und SBAT
   src/windows/        Windows-Medien erkennen, NTFS-Bootcode, UEFI:NTFS, autounattend.xml
@@ -45,6 +48,7 @@ app/src-tauri/      Tauri-Anwendung, nur Brücke zwischen Oberfläche und Jobs
 app/ui/             Oberfläche: HTML, eigene Styles unter styles/, Logik unter scripts/
 app/ui/vendor/      Unverändert übernommene Fremddateien (urbDesign)
 tests/boot/         Test-ISO bauen und Images in QEMU starten (BIOS, UEFI, FreeDOS)
+tests/ui/           Oberfläche im Browser mit nachgebildetem Tauri-Backend (serve.py, mock.js)
 scripts/            Regelprüfung und ihre Tests
 ```
 

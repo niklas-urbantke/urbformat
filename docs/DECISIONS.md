@@ -164,6 +164,20 @@ kommt die Kernel-Option persistent bzw. persistence dazu, in derselben Reihenfol
 Rufus `fix_config`. Mindestgröße 256 MB. Die Label-Anpassung in den Bootmenüs betrifft wie bei Rufus
 nur noch Kernel- und Suchzeilen, Menütitel bleiben unverändert.
 
+### D-023: BIOS-Start für GRUB-ISOs mit mitgelieferten core.img (2026-12-19)
+
+ISOs ohne passendes ISOLINUX, aber mit GRUB-BIOS-Modulen (`/boot/grub/i386-pc`), bekommen wie bei
+Rufus GRUBs `boot.img` in den MBR und ein `core.img` direkt dahinter. SYSLINUX hat Vorrang. Das
+`core.img` muss zur GRUB-Version des ISOs passen; mitgeliefert werden die von Rufus signierten
+upstream-Builds 2.12, 2.14 und 2.16. Rufus lädt fehlende Versionen zur Laufzeit von seinem Server,
+urbformat nicht: Es soll ohne fremde Server auskommen. Weil GRUB auch NTFS und exFAT liest, starten
+solche ISOs damit auch auf NTFS und exFAT per BIOS. Nur mit MBR, bei GPT liegt dort die
+Partitionstabelle.
+
+Distributions-Builds (Ubuntu 24.04: „2.12-1ubuntu7.3“) sind ausgeschlossen: In QEMU setzt das
+upstream-`core.img` 2.12 den PC zurück, sobald es Ubuntus `normal.mod` lädt. Erkannt werden sie an
+der Paketversion im Modul. Ubuntu startet per BIOS weiter im DD-Modus.
+
 ## Offen
 
 ### O-4: Windows To Go

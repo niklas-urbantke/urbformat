@@ -17,14 +17,15 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 
 - Schreiben im DD-Modus, auch aus gz, xz, bz2, zstd und ZIP, mit Prüfung nach dem Schreiben
 - ISO-Modus für Linux-ISOs: Partitionstabelle MBR oder GPT, FAT32, Dateien kopieren. Der Stick
-  startet per UEFI und bei ISOs mit ISOLINUX 6 auch per BIOS, und er bleibt beschreibbar.
+  startet per UEFI und bei ISOs mit ISOLINUX 6 oder upstream-GRUB (2.12 bis 2.16) auch per BIOS,
+  und er bleibt beschreibbar.
 - Windows-Installationssticks aus Windows-ISOs: NTFS, ohne install.wim zu teilen, Start
   per BIOS und per UEFI (über UEFI:NTFS, auch mit Secure Boot). Auf Wunsch ohne Hardwareprüfung von
   Windows 11, ohne Microsoft-Konto und mit lokalem Konto.
 - Persistenz für Ubuntu, Linux Mint und Debian live: Änderungen im Live-System bleiben erhalten
 - FreeDOS-Sticks für BIOS-Updates und Firmware-Werkzeuge, mit Tastaturlayout nach Sprache
 - Warnung vor UEFI-Bootloadern, die Secure Boot ablehnt (Sperrlisten DBX und SBAT)
-- Formatieren ohne Bootfähigkeit mit FAT32, NTFS oder exFAT
+- Formatieren ohne Bootfähigkeit mit FAT32, NTFS, exFAT, ext2, ext3 oder ext4
 - Prüfung auf defekte Blöcke und gefälschte Kapazität
 - Sichern eines Laufwerks als Roh-Image oder VHD
 - Prüfsummen MD5, SHA-1, SHA-256 und SHA-512
@@ -32,9 +33,9 @@ In Entwicklung. Unter Linux funktionieren bereits, am echten USB-Stick getestet:
 
 Für Windows und macOS ist der Laufwerkszugriff geschrieben, aber noch nicht auf echter Hardware
 getestet. Windows-Sticks sind in einer virtuellen Maschine bis zur fertigen Installation getestet,
-am echten Stick noch nicht.
-Es fehlen noch ext4 zum Formatieren und der BIOS-Start im ISO-Modus für ISOs, die nur GRUB
-nutzen. Den genauen Stand beschreibt [docs/STATUS.md](docs/STATUS.md),
+am echten Stick noch nicht bis zum Start an einem PC.
+ISOs mit einem GRUB ihrer Distribution (etwa Ubuntu) starten im ISO-Modus nur per UEFI, im
+DD-Modus auch per BIOS. Den genauen Stand beschreibt [docs/STATUS.md](docs/STATUS.md),
 den geplanten Funktionsumfang [docs/PLAN.md](docs/PLAN.md).
 
 ## Kommandozeile

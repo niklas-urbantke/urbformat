@@ -52,8 +52,11 @@ Oberfläche, dazu die Tests der Regelprüfung.
 
 ## Bekannte Lücken
 
-- BIOS-Start im ISO-Modus nur für ISOs mit ISOLINUX 6. ISOs mit älterem ISOLINUX oder nur GRUB
-  (etwa Ubuntu) starten im ISO-Modus nur per UEFI, im DD-Modus aber auch per BIOS.
+- BIOS-Start im ISO-Modus für ISOs mit ISOLINUX 6 und für ISOs mit upstream-GRUB 2.12, 2.14 oder
+  2.16 (D-023). ISOs mit älterem ISOLINUX oder einem GRUB-Build ihrer Distribution (etwa Ubuntu)
+  starten im ISO-Modus nur per UEFI, im DD-Modus aber auch per BIOS. Mit einem echten GRUB-ISO
+  passender Version ist der ganze Ablauf noch nicht getestet; geprüft ist, dass `core.img` per BIOS
+  startet, die Partition liest und `normal.mod` unter `/boot/grub/i386-pc` sucht.
 - ext gibt es nur als leeres ext3 für die Persistenz, nicht zum Formatieren. exFAT startet im
   ISO-Modus nur per UEFI (kein BIOS-Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
@@ -74,8 +77,17 @@ Oberfläche, dazu die Tests der Regelprüfung.
 
 ## Nächster Schritt
 
-1. Windows-Stick am echten USB-Stick schreiben und an einem PC starten (braucht die Bestätigung
-   im Passwortdialog)
-2. BIOS-Start für ISOs mit GRUB 2: GRUB-Bootcode und core.img mitliefern
-3. ext4 auch zum Formatieren und für andere Persistenz-Varianten (z. B. Fedora)
-4. Grub4DOS, UEFI-Shell, Übersetzungen
+1. Echte Sticks: Der Intenso-Teststick (64 GB) ist defekt, siehe unten. Mit einem anderen Stick
+   Windows-, exFAT- und Persistenz-Stick schreiben und an einem PC starten.
+2. BIOS-Start mit GRUB an einem ISO mit upstream-GRUB testen
+3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, UEFI-Shell, Übersetzungen
+
+## Test am echten Stick (2026-12-19)
+
+Windows 11 (12.2026) im ISO-Modus auf den Intenso Jet Line 64 GB geschrieben: Schreiben in 10 min
+ohne Fehler, die Prüfung danach schlug in `sources/install.wim` fehl. Gegenprobe mit dem
+Kernel-Treiber (ntfs3) und `cmp`: An zwei Stellen (physisch um 6,1 GiB und 7,5 GiB) ist jeder zweite
+16-KiB-Block betroffen, mit einzelnen gekippten Bits, deren Zahl sich bei jedem Lesen ändert. Der
+Stick ist defekt, urbformats Prüfung hat das richtig erkannt. Die Blockprüfung über die ersten
+8,6 GB fand danach keine Fehler, vermutlich legte der Controller die Testdaten auf andere
+Flash-Blöcke.
