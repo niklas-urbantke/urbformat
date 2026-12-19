@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Start, Bestätigung, Fortschritt und Abbruch eines Schreibvorgangs.
 
-import { cancelWrite, closeWindow, onWriteFinished, onWriteProgress, startWrite } from "./api.js";
+import { cancelWrite, chooseBackupFile, closeWindow, onWriteFinished, onWriteProgress, startWrite } from "./api.js";
 import { currentDevice, includeFixedDrives, refreshDevices } from "./devices.js";
 import { deviceLabel, formatSize } from "./format.js";
 import { currentImage } from "./image.js";
@@ -15,6 +15,7 @@ const controls = document.getElementById("controls");
 const verifyCheck = document.getElementById("verify-check");
 const confirmLayer = document.getElementById("confirm-layer");
 const confirmText = document.getElementById("confirm-text");
+const backupButton = document.getElementById("backup-button");
 
 const PHASE_LABELS = {
   preparing: "Vorbereiten",
@@ -29,11 +30,14 @@ const PHASE_LABELS = {
 };
 
 let running = false;
+/** "write" oder "backup", bestimmt die Meldungen am Ende. */
+let kind = "write";
 let speed = { phase: null, time: 0, done: 0, bytesPerSecond: 0 };
 
 function updateStartButton() {
   // currentOptions ist ohne passendes Image null, nur das Formatieren braucht keins.
   startButton.disabled = running || !currentDevice() || !currentOptions();
+  backupButton.disabled = running || !currentDevice();
 }
 
 function setRunning(isRunning) {
@@ -76,23 +80,51 @@ async function start() {
   if (!(await askForConfirmation(device))) {
     return;
   }
+  await run("write", {
+    devicePath: device.path,
+    imagePath: image?.path ?? null,
+    verify: verifyCheck.checked,
+    includeFixed: includeFixedDrives(),
+    ...options,
+  });
+}
+
+/** Startet einen Vorgang im Hintergrund, Fortschritt und Ende kommen als Ereignisse. */
+async function run(jobKind, request) {
+  kind = jobKind;
   setRunning(true);
   speed = { phase: null, time: 0, done: 0, bytesPerSecond: 0 };
   setBusy(true);
   setStatus(PHASE_LABELS.preparing);
   try {
-    await startWrite({
-      devicePath: device.path,
-      imagePath: image?.path ?? null,
-      verify: verifyCheck.checked,
-      includeFixed: includeFixedDrives(),
-      ...options,
-    });
+    await startWrite(request);
   } catch (error) {
     setRunning(false);
     setBusy(false);
     setStatus(String(error), true);
   }
+}
+
+/** Wie Rufus: das ganze Laufwerk als Image sichern, Vorgabe VHD. Liest nur, keine Rückfrage. */
+async function backup() {
+  const device = currentDevice();
+  if (!device || running) {
+    return;
+  }
+  const name = (device.model || "Laufwerk").trim().replace(/[^\w.-]+/g, "_");
+  const path = await chooseBackupFile(`${name}.vhd`);
+  if (!path) {
+    return;
+  }
+  await run("backup", {
+    devicePath: device.path,
+    imagePath: path,
+    verify: false,
+    includeFixed: includeFixedDrives(),
+    mode: "backup",
+    scheme: "mbr",
+    label: null,
+  });
 }
 
 /** Geschwindigkeit als gleitender Mittelwert, damit die Anzeige nicht springt. */
@@ -132,11 +164,17 @@ function showFinished(result) {
     setProgress(1);
     const warning = result.warning ? ` ${result.warning}` : "";
     // Beim reinen Formatieren gibt es keine Datenmenge, die sich zu nennen lohnt.
-    const what = result.written > 0 ? `${formatSize(result.written)} geschrieben` : "Laufwerk formatiert";
+    const what =
+      kind === "backup"
+        ? `${formatSize(result.written)} gesichert`
+        : result.written > 0
+          ? `${formatSize(result.written)} geschrieben`
+          : "Laufwerk formatiert";
     setStatus(`Fertig: ${what}.${warning}`, Boolean(result.warning));
   } else if (result.cancelled) {
     setBusy(false);
-    setStatus("Abgebrochen. Das Laufwerk ist unvollständig beschrieben.", true);
+    const message = kind === "backup" ? "Abgebrochen. Die Sicherung ist unvollständig." : "Abgebrochen. Das Laufwerk ist unvollständig beschrieben.";
+    setStatus(message, true);
   } else {
     setBusy(false);
     setStatus(result.message, true);
@@ -146,6 +184,7 @@ function showFinished(result) {
 
 export function initWrite() {
   startButton.addEventListener("click", start);
+  backupButton.addEventListener("click", backup);
   closeButton.addEventListener("click", () => (running ? cancelWrite() : closeWindow()));
   document.addEventListener("selection-change", updateStartButton);
   onWriteProgress(showProgress);

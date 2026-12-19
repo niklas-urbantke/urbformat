@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::CancelToken;
 use urbformat_core::windows::unattend::WindowsOptions;
-use urbformat_jobs::{CheckJob, DdJob, FormatBoot, FormatJob, FileSystem, IsoJob, JobProgress, Target};
+use urbformat_jobs::{BackupFormat, BackupJob, CheckJob, DdJob, FileSystem, FormatBoot, FormatJob, IsoJob, JobProgress, Target};
 
 use super::CommandResult;
 
@@ -31,6 +31,8 @@ enum Mode {
     Format,
     /// Format and install FreeDOS.
     Freedos,
+    /// Save the drive into the file given as image path.
+    Backup,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,6 +77,7 @@ enum Job {
     Dd(DdJob),
     Iso(IsoJob),
     Format(FormatJob),
+    Backup(BackupJob),
 }
 
 impl Job {
@@ -92,6 +95,7 @@ impl Job {
                 Ok((report.written, warning))
             }
             Job::Format(job) => urbformat_jobs::run_format(job, cancel, on_progress).map(|_| (0, None)),
+            Job::Backup(job) => urbformat_jobs::run_backup(job, cancel, on_progress).map(|saved| (saved, None)),
         }
     }
 }
@@ -108,8 +112,10 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
         .find(|d| d.path == request.device_path)
         .ok_or_else(|| format!("Das Laufwerk {} ist nicht mehr vorhanden.", request.device_path.display()))?;
 
-    let target = Target::Device(device);
-    let check = (request.bad_block_passes > 0).then(|| CheckJob {
+    let target = Target::Device(device.clone());
+    // Die Blockprüfung überschreibt das Laufwerk, beim Sichern wäre das fatal.
+    let wants_check = request.bad_block_passes > 0 && !matches!(request.mode, Mode::Backup);
+    let check = wants_check.then(|| CheckJob {
         target: target.clone(),
         passes: request.bad_block_passes,
         length: None,
@@ -118,6 +124,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
     let image = match (request.mode, request.image_path) {
         (Mode::Format | Mode::Freedos, _) => PathBuf::new(),
         (_, Some(path)) => path,
+        (Mode::Backup, None) => return Err("Es ist keine Zieldatei für die Sicherung gewählt.".into()),
         (_, None) => return Err("Es ist kein Image ausgewählt.".into()),
     };
     let cancel = CancelToken::new();
@@ -152,6 +159,7 @@ pub fn start_write(app: AppHandle, state: State<'_, WriteState>, request: WriteR
             include_fixed: request.include_fixed,
             force: false,
         }),
+        Mode::Backup => Job::Backup(BackupJob { device, format: BackupFormat::from_path(&image), output: image, length: None }),
         Mode::Iso => Job::Iso(IsoJob {
             image,
             target,

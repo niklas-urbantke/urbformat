@@ -3,7 +3,7 @@
 // nichts von Tauri wissen muss.
 
 const { invoke } = window.__TAURI__.core;
-const { open } = window.__TAURI__.dialog;
+const { open, save } = window.__TAURI__.dialog;
 const { getCurrentWindow } = window.__TAURI__.window;
 const { listen } = window.__TAURI__.event;
 
@@ -40,6 +40,18 @@ export async function chooseImage() {
     filters: [
       { name: "Images", extensions: ["iso", "img", "bin", "raw", "gz", "xz", "bz2", "zst", "vhd", "vhdx"] },
       { name: "Alle Dateien", extensions: ["*"] },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Zieldatei einer Sicherung; .vhd ergibt ein VHD, alles andere ein Roh-Image. */
+export async function chooseBackupFile(defaultName) {
+  const selected = await save({
+    defaultPath: defaultName,
+    filters: [
+      { name: "VHD (Windows bindet es direkt ein)", extensions: ["vhd"] },
+      { name: "Roh-Image", extensions: ["img"] },
     ],
   });
   return typeof selected === "string" ? selected : null;

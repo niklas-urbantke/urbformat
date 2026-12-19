@@ -42,6 +42,10 @@
           <label class="label" for="device-select">Laufwerk</label>
           <div class="cluster cluster--tight">
             <select id="device-select" class="select grow"></select>
+            <button id="backup-button" class="btn btn--secondary btn--icon btn--sm" type="button" disabled
+                    title="Laufwerk als Image sichern" aria-label="Laufwerk als Image sichern">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="#save"></use></svg>
+            </button>
             <button id="refresh-button" class="btn btn--secondary btn--icon btn--sm" type="button"
                     title="Laufwerke neu suchen" aria-label="Laufwerke neu suchen">
               <svg class="icon icon--sm" aria-hidden="true"><use href="#refresh"></use></svg>
