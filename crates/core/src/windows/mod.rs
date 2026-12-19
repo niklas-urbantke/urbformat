@@ -5,17 +5,20 @@
 //! the NTFS partition: it loads an NTFS driver and starts the Windows boot
 //! loader from the NTFS partition, with Secure Boot as well.
 
+pub mod unattend;
+
 use crate::Result;
 use crate::filesystem::NtfsWriter;
 use crate::iso9660::Tree;
+use unattend::Architecture;
 
 /// NTFS boot code from ms-sys, see docs/THIRD_PARTY.md. It sits behind the
 /// BIOS parameter block, the jump in front of it is already in place.
-const NTFS_BOOT_CODE: &[u8] = include_bytes!("../assets/ntfs/boot_0x054.bin");
+const NTFS_BOOT_CODE: &[u8] = include_bytes!("../../assets/ntfs/boot_0x054.bin");
 const NTFS_BOOT_CODE_OFFSET: usize = 0x54;
 
 /// FAT partition with UEFI:NTFS by Pete Batard, see docs/THIRD_PARTY.md.
-pub const UEFI_NTFS_IMAGE: &[u8] = include_bytes!("../assets/uefi-ntfs/uefi-ntfs.img");
+pub const UEFI_NTFS_IMAGE: &[u8] = include_bytes!("../../assets/uefi-ntfs/uefi-ntfs.img");
 pub const UEFI_NTFS_LABEL: &str = "UEFI_NTFS";
 
 /// Files whose presence marks a Windows installation medium (Vista and later).
@@ -37,6 +40,14 @@ pub fn detect(tree: &Tree) -> Option<WindowsMedium> {
         bios: tree.find("bootmgr").is_some(),
         uefi: tree.find("efi/boot/bootx64.efi").is_some() || tree.find("efi/boot/bootaa64.efi").is_some(),
     })
+}
+
+/// Architecture of the Windows on the medium, from its UEFI boot loader.
+pub fn architecture(tree: &Tree) -> Option<Architecture> {
+    [("efi/boot/bootx64.efi", Architecture::Amd64), ("efi/boot/bootaa64.efi", Architecture::Arm64), ("efi/boot/bootia32.efi", Architecture::X86)]
+        .into_iter()
+        .find(|(path, _)| tree.find(path).is_some())
+        .map(|(_, architecture)| architecture)
 }
 
 /// Puts the boot code that loads BOOTMGR into $Boot.
@@ -61,6 +72,8 @@ mod tests {
         let arm = tree(&["sources/boot.wim", "sources/install.esd", "efi/boot/bootaa64.efi"]);
         assert_eq!(detect(&arm), Some(WindowsMedium { bios: false, uefi: true }));
         assert_eq!(detect(&tree(&["casper/vmlinuz", "efi/boot/bootx64.efi"])), None);
+        assert_eq!(architecture(&windows), Some(Architecture::Amd64));
+        assert_eq!(architecture(&arm), Some(Architecture::Arm64));
     }
 
     #[test]

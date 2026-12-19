@@ -120,7 +120,45 @@ enum Command {
         /// Size of a new image file in ISO mode, e.g. 8G or 512M
         #[arg(long, value_parser = parse_size)]
         size: Option<u64>,
+        #[command(flatten)]
+        windows: WindowsArgs,
     },
+}
+
+/// Choices for Windows Setup, written as autounattend.xml onto Windows media.
+#[derive(clap::Args)]
+struct WindowsArgs {
+    /// Windows: install without TPM 2.0, Secure Boot and 4 GB of RAM
+    #[arg(long)]
+    win_skip_hardware_check: bool,
+    /// Windows: set up without Microsoft account and internet connection
+    #[arg(long)]
+    win_skip_online_account: bool,
+    /// Windows: create this local account (password is set at first sign-in)
+    #[arg(long, value_name = "NAME")]
+    win_local_account: Option<String>,
+    /// Windows: language and region, e.g. de-DE
+    #[arg(long, value_name = "LOCALE")]
+    win_locale: Option<String>,
+    /// Windows: answer the privacy questions with no
+    #[arg(long)]
+    win_no_data_collection: bool,
+    /// Windows: no automatic BitLocker device encryption
+    #[arg(long)]
+    win_no_device_encryption: bool,
+}
+
+impl From<WindowsArgs> for urbformat_core::windows::unattend::WindowsOptions {
+    fn from(args: WindowsArgs) -> Self {
+        Self {
+            skip_hardware_check: args.win_skip_hardware_check,
+            skip_online_account: args.win_skip_online_account,
+            local_account: args.win_local_account,
+            locale: args.win_locale,
+            no_data_collection: args.win_no_data_collection,
+            no_device_encryption: args.win_no_device_encryption,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -186,7 +224,7 @@ fn main() -> ExitCode {
                 keyboard,
             })
         }
-        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, file_system, size } => {
+        Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, file_system, size, windows } => {
             let file_system = match file_system {
                 FileSystem::Auto => None,
                 FileSystem::Fat32 => Some(urbformat_jobs::IsoFileSystem::Fat32),
@@ -209,6 +247,7 @@ fn main() -> ExitCode {
                 label,
                 file_system,
                 size,
+                windows: windows.into(),
             })
         }
     };

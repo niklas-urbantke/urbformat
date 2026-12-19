@@ -16,6 +16,7 @@ use urbformat_core::filesystem::{
 };
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
+use urbformat_core::windows::unattend::{self, Architecture, WindowsOptions};
 use urbformat_core::{secureboot, syslinux, windows};
 use urbformat_core::progress::{CancelToken, Progress};
 
@@ -74,6 +75,8 @@ pub struct IsoJob {
     pub include_fixed: bool,
     /// Size of the image file to create when the target is a file.
     pub file_size: Option<u64>,
+    /// Choices for Windows Setup, only used for Windows media.
+    pub windows: WindowsOptions,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -89,6 +92,8 @@ pub struct IsoReport {
     pub skipped_symlinks: Vec<String>,
     /// Boot configuration files in which the label was adjusted.
     pub patched_files: Vec<String>,
+    /// Whether an answer file for Windows Setup was written.
+    pub answer_file: bool,
 }
 
 /// How a stick written in ISO mode from this image will boot.
@@ -226,8 +231,22 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         IsoFileSystem::Fat32 => fat_label(wanted_label),
         IsoFileSystem::Ntfs => wanted_label.chars().take(NTFS_MAX_LABEL).collect(),
     };
-    let patches = label_patches(&mut iso, &tree, &iso_label, &label)?;
+    let mut patches = label_patches(&mut iso, &tree, &iso_label, &label)?;
     let bios_boot = bios::plan(&mut iso, &tree, file_system)?;
+    let answer_file = match windows::detect(&tree) {
+        Some(_) => unattend::answer_file(&job.windows, windows::architecture(&tree).unwrap_or(Architecture::Amd64))?,
+        None => None,
+    };
+    // Eine Antwortdatei des ISOs wird ersetzt, sonst kommt die eigene dazu.
+    let answer_path = vec![unattend::FILE_NAME.to_string()];
+    let extra_answer_file = match (&answer_file, tree.find(unattend::FILE_NAME)) {
+        (Some(contents), Some(existing)) => {
+            patches.insert(existing.path_string(), contents.clone().into_bytes());
+            None
+        }
+        (Some(contents), None) => Some(contents.clone()),
+        (None, _) => None,
+    };
 
     let opened = target::open(&job.target, job.include_fixed, false)?;
     let mut file = opened.file;
@@ -271,6 +290,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
             let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
             let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
             copy_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
+            write_extra(&mut volume, &answer_path, extra_answer_file.as_deref())?;
             if let BiosBoot::Syslinux { config } = &bios_boot {
                 syslinux::install_on(&mut volume)?;
                 if let Some(config) = config {
@@ -286,6 +306,7 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
                 let mut slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
                 let mut volume = NtfsWriter::new(&mut slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
                 copy_tree(&mut iso, &tree, &patches, &bios_boot, &mut volume, cancel, on_progress)?;
+                write_extra(&mut volume, &answer_path, extra_answer_file.as_deref())?;
                 if bios_boot == BiosBoot::Bootmgr {
                     windows::install_boot_code(&mut volume)?;
                 }
@@ -331,8 +352,17 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         uefi_bootable: has_uefi_loader(&tree),
         bios_unsupported: bios_boot.reason(),
         skipped_symlinks: tree.skipped_symlinks.clone(),
-        patched_files: patches.keys().cloned().collect(),
+        patched_files: patches.keys().filter(|path| !path.eq_ignore_ascii_case(unattend::FILE_NAME)).cloned().collect(),
+        answer_file: answer_file.is_some(),
     })
+}
+
+/// Writes a file that is not part of the ISO, if there is one.
+fn write_extra(volume: &mut dyn TreeWriter, path: &[String], contents: Option<&str>) -> Result<()> {
+    if let Some(contents) = contents {
+        volume.write_file(path, contents.len() as u64, &mut |out| Ok(out.write_all(contents.as_bytes())?))?;
+    }
+    Ok(())
 }
 
 fn verify_uefi_ntfs<D: Read + Seek>(device: &mut D, placement: Placement) -> Result<()> {

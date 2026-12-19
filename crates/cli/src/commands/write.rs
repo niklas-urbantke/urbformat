@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use urbformat_core::image::{self, ImageKind};
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
+use urbformat_core::windows::unattend::WindowsOptions;
 use urbformat_jobs::{DdJob, IsoFileSystem, IsoJob, Phase};
 
 use crate::format;
@@ -31,6 +32,7 @@ pub struct Args {
     /// `None` picks the file system from the ISO.
     pub file_system: Option<IsoFileSystem>,
     pub size: Option<u64>,
+    pub windows: WindowsOptions,
 }
 
 /// Hybrid ISOs and disk images are written 1:1, because ISO mode cannot yet
@@ -75,6 +77,7 @@ pub fn run(args: &Args) -> super::Result {
                 verify: args.verify,
                 include_fixed: args.include_fixed,
                 file_size: args.size,
+                windows: args.windows.clone(),
             };
             let report = urbformat_jobs::run_iso(&job, &CancelToken::new(), &mut on_progress)?;
             display.finish();
@@ -87,6 +90,11 @@ pub fn run(args: &Args) -> super::Result {
                 (false, Some(reason)) => {
                     eprintln!("warning: the drive will most likely not boot: no UEFI boot loader, and {reason}")
                 }
+            }
+            if report.answer_file {
+                println!("Wrote autounattend.xml with the chosen options for Windows Setup.");
+            } else if !args.windows.is_empty() {
+                eprintln!("warning: the Windows options were ignored, the ISO is no Windows installation medium");
             }
             if !report.patched_files.is_empty() {
                 eprintln!("adjusted the label in: {}", report.patched_files.join(", "));
