@@ -10,6 +10,7 @@ mod backup;
 mod dd;
 mod error;
 mod iso;
+mod syncing;
 mod target;
 
 pub use backup::{BackupJob, run_backup};

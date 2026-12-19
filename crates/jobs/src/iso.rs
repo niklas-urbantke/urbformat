@@ -9,11 +9,13 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 use std::path::PathBuf;
 
+use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, PartitionSlice, TreeWriter, fat_label};
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, PartitionScheme, PartitionSpec, PartitionType};
 use urbformat_core::progress::{CancelToken, Progress};
 
+use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
 use crate::{JobError, JobProgress, Phase, Result};
 
@@ -82,12 +84,14 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
     let spec = PartitionSpec { kind: PartitionType::Fat32, size: None, name: label.clone() };
     let layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
-    layout.write(&mut file)?;
+    // Alle Zugriffe in ganzen Blöcken, das verlangen Windows und macOS bei rohen Laufwerken.
+    let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);
+    layout.write(&mut device)?;
     let placement = layout.partitions[0].1;
 
     let total = tree.total_file_size();
     {
-        let slice = PartitionSlice::new(&mut file, placement.offset, placement.size)?;
+        let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
         let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
         let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
         let mut done = 0;
@@ -116,6 +120,8 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         }
         volume.finish()?;
     }
+    device.flush()?;
+    drop(device);
 
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
     file.sync_all()?;
@@ -124,7 +130,8 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         if job.target.is_device() {
             urbformat_platform::drop_caches(&file)?;
         }
-        let slice = PartitionSlice::new(&mut file, placement.offset, placement.size)?;
+        let mut device = AlignedDevice::new(&mut file, capacity, DEFAULT_BLOCK);
+        let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
         let mut volume = FatReader::open(slice)?;
         verify_tree(&mut iso, &tree, &patches, &mut volume, cancel, on_progress)?;
     }

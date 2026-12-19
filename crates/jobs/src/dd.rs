@@ -3,11 +3,13 @@
 
 use std::path::PathBuf;
 
+use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::image;
 use urbformat_core::progress::CancelToken;
 use urbformat_core::source::ImageSource;
 use urbformat_core::write::{self, WriteOptions};
 
+use crate::syncing::SyncingFile;
 use crate::target::{self, Target};
 use crate::{JobError, JobProgress, Phase, Result};
 
@@ -42,7 +44,8 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
     cancel.check()?;
 
     let mut source = ImageSource::open(&job.image)?;
-    let written = write::write_image(&mut source, &mut file, &options, cancel, &mut |p| {
+    let mut output = SyncingFile::new(&mut file, job.target.is_device());
+    let written = write::write_image(&mut source, &mut output, &options, cancel, &mut |p| {
         on_progress(JobProgress::new(Phase::Writing, p));
     })?;
 
@@ -54,7 +57,10 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
             // Sonst käme die Prüfung aus dem Zwischenspeicher statt von der Hardware.
             urbformat_platform::drop_caches(&file)?;
         }
-        write::verify_image(&job.image, &mut file, written, cancel, &mut |p| {
+        // Das Image endet selten auf einer Sektorgrenze, das Zurücklesen muss es aber.
+        let size = target.capacity.unwrap_or(file.metadata()?.len());
+        let mut device = AlignedDevice::new(&mut file, size, DEFAULT_BLOCK);
+        write::verify_image(&job.image, &mut device, written, cancel, &mut |p| {
             on_progress(JobProgress::new(Phase::Verifying, p));
         })?;
     }
