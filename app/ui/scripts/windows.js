@@ -3,6 +3,7 @@
 // Klick auf Start, wenn ein Windows-Installationsmedium geschrieben wird.
 
 import { userName } from "./api.js";
+import { t } from "./i18n.js";
 
 const layer = document.getElementById("windows-layer");
 const hardware = document.getElementById("win-hardware");
@@ -35,13 +36,13 @@ function systemLocale() {
 
 function checkName(name) {
   if (!name) {
-    return "Bitte einen Namen für das lokale Konto eingeben.";
+    return t("windows.nameMissing");
   }
   if (name.length > 20 || FORBIDDEN.test(name) || name.endsWith(".") || name.trim() !== name) {
-    return "Der Name enthält Zeichen, die Windows nicht erlaubt, oder ist länger als 20 Zeichen.";
+    return t("windows.nameInvalid");
   }
   if (RESERVED.includes(name.toLowerCase())) {
-    return "Dieser Name ist unter Windows reserviert.";
+    return t("windows.nameReserved");
   }
   return null;
 }
@@ -61,7 +62,7 @@ async function prepare() {
   const tag = systemLocale();
   locale.disabled = !tag;
   locale.checked = locale.checked && Boolean(tag);
-  localeName.textContent = tag ?? "unbekannt";
+  localeName.textContent = tag ?? t("windows.localeUnknown");
   if (!accountName.value) {
     accountName.value = ((await userName().catch(() => null)) ?? "").slice(0, 20);
   }

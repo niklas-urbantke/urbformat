@@ -3,6 +3,7 @@
 
 import { chooseImage, hashImage, initialImage, inspectImage, isoBootSupport } from "./api.js";
 import { describeImage, fileName, summarizeImage } from "./format.js";
+import { t } from "./i18n.js";
 import { setBusy, setStatus } from "./status.js";
 
 const bootSelect = document.getElementById("boot-select");
@@ -59,7 +60,7 @@ async function loadImage(path) {
     summary.title = describeImage(info).map(([term, value]) => `${term}: ${value}`).join("\n");
     summary.hidden = false;
     hashButton.disabled = false;
-    setStatus("Bereit");
+    setStatus(t("status.ready"));
   } catch (error) {
     setStatus(String(error), true);
   }
@@ -72,12 +73,12 @@ async function computeHashes() {
   }
   hashButton.disabled = true;
   setBusy(true);
-  setStatus("Prüfsummen werden berechnet");
+  setStatus(t("status.hashing"));
   try {
     const results = await hashImage(imagePath);
     fillDetails(hashResults, results.map((result) => [result.algorithm, result.hex]));
     hashPanel.hidden = false;
-    setStatus("Prüfsummen berechnet");
+    setStatus(t("status.hashed"));
   } catch (error) {
     setStatus(String(error), true);
   } finally {

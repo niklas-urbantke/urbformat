@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { language, t } from "./i18n.js";
+
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 /** Größe in Dezimaleinheiten, wie sie auf Laufwerken aufgedruckt ist. */
@@ -11,34 +13,35 @@ export function formatSize(bytes) {
     unit += 1;
   }
   const text = unit === 0 ? `${bytes} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
-  return text.replace(".", ",");
+  return language === "de" ? text.replace(".", ",") : text;
 }
 
 export function deviceLabel(device) {
-  const name = [device.vendor, device.model].filter(Boolean).join(" ") || "Unbekanntes Laufwerk";
+  const name = [device.vendor, device.model].filter(Boolean).join(" ") || t("drive.unknown");
   return `${name} (${device.path}), ${formatSize(device.size)}`;
 }
 
 /** Macht aus der Image-Erkennung des Kerns lesbare Zeilen. */
 export function describeImage(info) {
-  const rows = [["Größe", formatSize(info.size)]];
+  const rows = [[t("image.size"), formatSize(info.size)]];
   const kind = info.kind;
+  const type = t("image.type");
   if (kind === "Unknown") {
-    rows.push(["Typ", "Unbekannt"]);
+    rows.push([type, t("image.unknown")]);
   } else if (kind.Iso) {
-    rows.push(["Typ", "ISO 9660"]);
-    rows.push(["Bezeichnung", kind.Iso.volume_label || "-"]);
-    rows.push(["Bootfähig", kind.Iso.bootable ? "Ja (El Torito)" : "Nein"]);
-    rows.push(["DD-Modus", kind.Iso.hybrid ? `Ja (ISOHybrid, ${kind.Iso.hybrid})` : "Nein, braucht den ISO-Modus"]);
+    rows.push([type, "ISO 9660"]);
+    rows.push([t("image.label"), kind.Iso.volume_label || "-"]);
+    rows.push([t("image.bootable"), kind.Iso.bootable ? t("image.elTorito") : t("image.no")]);
+    rows.push([t("image.ddMode"), kind.Iso.hybrid ? t("image.hybrid", { table: kind.Iso.hybrid }) : t("image.needsIso")]);
   } else if (kind.Disk) {
-    rows.push(["Typ", `Disk-Image (${kind.Disk.partition_table})`]);
+    rows.push([type, t("image.disk", { table: kind.Disk.partition_table })]);
   } else if (kind.Compressed) {
-    rows.push(["Typ", `Komprimiertes Image (${kind.Compressed})`]);
+    rows.push([type, t("image.compressed", { format: kind.Compressed })]);
   } else if (kind.VirtualDisk) {
     const disk = kind.VirtualDisk;
-    rows.push(["Typ", `Virtuelle Festplatte (${disk.format.toUpperCase()})`]);
-    rows.push(["Größe der Platte", formatSize(disk.size)]);
-    rows.push(["Partitionstabelle", disk.partition_table ?? "keine"]);
+    rows.push([type, t("image.virtual", { format: disk.format.toUpperCase() })]);
+    rows.push([t("image.diskSize"), formatSize(disk.size)]);
+    rows.push([t("image.partitionTable"), disk.partition_table ?? t("image.noTable")]);
   }
   return rows;
 }
@@ -52,19 +55,20 @@ export function summarizeImage(info) {
   const kind = info.kind;
   const size = formatSize(info.size);
   if (kind.Iso) {
-    const mode = kind.Iso.hybrid ? "ISOHybrid, DD-Modus möglich" : "braucht den ISO-Modus";
-    return `ISO 9660, ${kind.Iso.bootable ? "bootfähig" : "nicht bootfähig"}, ${mode}, ${size}`;
+    const mode = t(kind.Iso.hybrid ? "summary.hybrid" : "summary.needsIso");
+    const bootable = t(kind.Iso.bootable ? "summary.bootable" : "summary.notBootable");
+    return t("summary.iso", { bootable, mode, size });
   }
   if (kind.Disk) {
-    return `Disk-Image mit ${kind.Disk.partition_table}-Partitionstabelle, ${size}`;
+    return t("summary.disk", { table: kind.Disk.partition_table, size });
   }
   if (kind.Compressed) {
-    return `Komprimiertes Image (${kind.Compressed}), ${size}`;
+    return t("summary.compressed", { format: kind.Compressed, size });
   }
   if (kind.VirtualDisk) {
     const disk = kind.VirtualDisk;
-    const table = disk.partition_table ? `mit ${disk.partition_table}-Partitionstabelle` : "ohne Partitionstabelle";
-    return `${disk.format.toUpperCase()} ${table}, Platte ${formatSize(disk.size)}, Datei ${size}`;
+    const params = { format: disk.format.toUpperCase(), table: disk.partition_table, disk: formatSize(disk.size), size };
+    return t(disk.partition_table ? "summary.virtual" : "summary.virtualNoTable", params);
   }
-  return `Unbekanntes Format, ${size}`;
+  return t("summary.unknown", { size });
 }

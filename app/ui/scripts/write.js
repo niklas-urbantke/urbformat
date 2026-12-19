@@ -6,6 +6,7 @@ import { currentDevice, includeFixedDrives, refreshDevices } from "./devices.js"
 import { deviceLabel, formatSize } from "./format.js";
 import { currentImage } from "./image.js";
 import { currentOptions } from "./options.js";
+import { t } from "./i18n.js";
 import { setBusy, setProgress, setStatus } from "./status.js";
 import { askWindowsOptions } from "./windows.js";
 
@@ -17,17 +18,12 @@ const confirmLayer = document.getElementById("confirm-layer");
 const confirmText = document.getElementById("confirm-text");
 const backupButton = document.getElementById("backup-button");
 
-const PHASE_LABELS = {
-  preparing: "Vorbereiten",
-  formatting: "Partitionieren und formatieren",
-  writing: "Schreiben",
-  reading: "Lesen",
-  syncing: "Daten werden auf das Laufwerk übertragen",
-  verifying: "Prüfen",
-  probing: "Kapazität wird geprüft",
-  checkwriting: "Blockprüfung: Testmuster schreiben",
-  checkreading: "Blockprüfung: Testmuster lesen",
-};
+/** Name einer Phase des Kerns, unbekannte bleiben, wie sie sind. */
+function phaseLabel(phase) {
+  const key = `phase.${phase}`;
+  const label = t(key);
+  return label === key ? phase : label;
+}
 
 let running = false;
 /** "write" oder "backup", bestimmt die Meldungen am Ende. */
@@ -43,13 +39,12 @@ function updateStartButton() {
 function setRunning(isRunning) {
   running = isRunning;
   controls.disabled = isRunning;
-  closeButton.textContent = isRunning ? "Abbrechen" : "Schließen";
+  closeButton.textContent = t(isRunning ? "action.cancel" : "action.close");
   updateStartButton();
 }
 
 function askForConfirmation(device) {
-  confirmText.textContent =
-    `Alle Daten auf ${deviceLabel(device)} werden unwiderruflich gelöscht. Fortfahren?`;
+  confirmText.textContent = t("confirm.text", { device: deviceLabel(device) });
   confirmLayer.hidden = false;
   document.getElementById("confirm-cancel").focus();
   return new Promise((resolve) => {
@@ -95,7 +90,7 @@ async function run(jobKind, request) {
   setRunning(true);
   speed = { phase: null, time: 0, done: 0, bytesPerSecond: 0 };
   setBusy(true);
-  setStatus(PHASE_LABELS.preparing);
+  setStatus(phaseLabel("preparing"));
   try {
     await startWrite(request);
   } catch (error) {
@@ -105,13 +100,13 @@ async function run(jobKind, request) {
   }
 }
 
-/** Wie Rufus: das ganze Laufwerk als Image sichern, Vorgabe VHD. Liest nur, keine Rückfrage. */
+/** Wie Rufus: das ganze Laufwerk als Image sichern, Vorgabe VHDX. Liest nur, keine Rückfrage. */
 async function backup() {
   const device = currentDevice();
   if (!device || running) {
     return;
   }
-  const name = (device.model || "Laufwerk").trim().replace(/[^\w.-]+/g, "_");
+  const name = (device.model || t("drive.fallbackName")).trim().replace(/[^\w.-]+/g, "_");
   const path = await chooseBackupFile(`${name}.vhdx`);
   if (!path) {
     return;
@@ -144,7 +139,7 @@ function updateSpeed(progress) {
 }
 
 function showProgress(progress) {
-  const label = PHASE_LABELS[progress.phase] ?? progress.phase;
+  const label = phaseLabel(progress.phase);
   if (progress.total === null || progress.total === undefined) {
     setBusy(true);
     setStatus(label);
@@ -155,17 +150,13 @@ function showProgress(progress) {
   setProgress(fraction);
   const percent = Math.floor(fraction * 100);
   const rate = speed.bytesPerSecond ? `, ${formatSize(speed.bytesPerSecond)}/s` : "";
-  setStatus(`${label}: ${percent} %${rate}`);
+  setStatus(t("phase.progress", { phase: label, percent, rate }));
 }
 
-/** Häufige Fehler des Kerns auf Deutsch, die übrigen bleiben englisch. */
+/** Häufige Fehler des Kerns verständlich erklärt, die übrigen bleiben englisch. */
 function explainError(message) {
   if (message.includes("may be faulty, a bad block check tells")) {
-    return (
-      "Die Prüfung nach dem Schreiben ist fehlgeschlagen: Das Laufwerk liefert andere Daten zurück, " +
-      "als geschrieben wurden, und ist vermutlich defekt. Gewissheit gibt die Blockprüfung " +
-      "unter „Erweiterte Formatierungsoptionen“."
-    );
+    return t("error.faulty");
   }
   return message;
 }
@@ -176,17 +167,13 @@ function showFinished(result) {
     setProgress(1);
     const warning = result.warning ? ` ${result.warning}` : "";
     // Beim reinen Formatieren gibt es keine Datenmenge, die sich zu nennen lohnt.
+    const size = formatSize(result.written);
     const what =
-      kind === "backup"
-        ? `${formatSize(result.written)} gesichert`
-        : result.written > 0
-          ? `${formatSize(result.written)} geschrieben`
-          : "Laufwerk formatiert";
-    setStatus(`Fertig: ${what}.${warning}`, Boolean(result.warning));
+      kind === "backup" ? t("done.saved", { size }) : result.written > 0 ? t("done.written", { size }) : t("done.formatted");
+    setStatus(`${t("done.message", { what })}${warning}`, Boolean(result.warning));
   } else if (result.cancelled) {
     setBusy(false);
-    const message = kind === "backup" ? "Abgebrochen. Die Sicherung ist unvollständig." : "Abgebrochen. Das Laufwerk ist unvollständig beschrieben.";
-    setStatus(message, true);
+    setStatus(t(kind === "backup" ? "cancelled.backup" : "cancelled.write"), true);
   } else {
     setBusy(false);
     setStatus(explainError(result.message), true);

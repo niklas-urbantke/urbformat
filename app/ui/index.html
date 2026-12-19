@@ -19,13 +19,13 @@
     <img class="titlebar__icon" src="assets/app-icon.png" alt="" data-tauri-drag-region>
     <span class="titlebar__title" data-tauri-drag-region>urbformat</span>
     <div class="titlebar__controls">
-      <button id="window-minimize" class="titlebar__button" type="button" title="Minimieren" aria-label="Minimieren">
+      <button id="window-minimize" class="titlebar__button" type="button" title="Minimieren" aria-label="Minimieren" data-i18n-title="window.minimize" data-i18n-aria-label="window.minimize">
         <svg class="icon icon--sm" aria-hidden="true"><use href="#minus"></use></svg>
       </button>
-      <button id="window-maximize" class="titlebar__button" type="button" title="Maximieren" aria-label="Maximieren">
+      <button id="window-maximize" class="titlebar__button" type="button" title="Maximieren" aria-label="Maximieren" data-i18n-title="window.maximize" data-i18n-aria-label="window.maximize">
         <svg class="icon icon--sm" aria-hidden="true"><use href="#maximize"></use></svg>
       </button>
-      <button id="window-close" class="titlebar__button titlebar__button--close" type="button" title="Schließen" aria-label="Schließen">
+      <button id="window-close" class="titlebar__button titlebar__button--close" type="button" title="Schließen" aria-label="Schließen" data-i18n-title="window.close" data-i18n-aria-label="window.close">
         <svg class="icon icon--sm" aria-hidden="true"><use href="#x"></use></svg>
       </button>
     </div>
@@ -36,73 +36,76 @@
     <!-- Während eines Schreibvorgangs sperrt das deaktivierte fieldset alle Eingaben. -->
     <fieldset id="controls" class="controls stack">
     <section class="card card--glass">
-      <h2 class="card__header">Laufwerkseigenschaften</h2>
+      <h2 class="card__header" data-i18n="drive.title">Laufwerkseigenschaften</h2>
       <div class="card__body stack">
         <div class="field">
-          <label class="label" for="device-select">Laufwerk</label>
+          <label class="label" for="device-select" data-i18n="drive.device">Laufwerk</label>
           <div class="cluster cluster--tight">
             <select id="device-select" class="select grow"></select>
             <button id="backup-button" class="btn btn--secondary btn--icon btn--sm" type="button" disabled
-                    title="Laufwerk als Image sichern" aria-label="Laufwerk als Image sichern">
+                    title="Laufwerk als Image sichern" aria-label="Laufwerk als Image sichern"
+                    data-i18n-title="drive.backup" data-i18n-aria-label="drive.backup">
               <svg class="icon icon--sm" aria-hidden="true"><use href="#save"></use></svg>
             </button>
             <button id="refresh-button" class="btn btn--secondary btn--icon btn--sm" type="button"
-                    title="Laufwerke neu suchen" aria-label="Laufwerke neu suchen">
+                    title="Laufwerke neu suchen" aria-label="Laufwerke neu suchen"
+                    data-i18n-title="drive.refresh" data-i18n-aria-label="drive.refresh">
               <svg class="icon icon--sm" aria-hidden="true"><use href="#refresh"></use></svg>
             </button>
           </div>
         </div>
 
         <div class="field">
-          <label class="label" for="boot-select">Startart</label>
+          <label class="label" for="boot-select" data-i18n="boot.label">Startart</label>
           <div class="cluster cluster--tight">
             <select id="boot-select" class="select grow">
-              <option value="image">Disk- oder ISO-Image (bitte auswählen)</option>
-              <option value="none">Nicht bootfähig</option>
+              <option value="image" data-i18n="boot.image">Disk- oder ISO-Image (bitte auswählen)</option>
+              <option value="none" data-i18n="boot.none">Nicht bootfähig</option>
               <option value="freedos">FreeDOS</option>
-              <option value="uefishell">UEFI-Shell</option>
+              <option value="uefishell" data-i18n="boot.uefishell">UEFI-Shell</option>
             </select>
             <button id="hash-button" class="btn btn--secondary btn--icon btn--sm" type="button" disabled
-                    title="Prüfsummen berechnen" aria-label="Prüfsummen berechnen">
+                    title="Prüfsummen berechnen" aria-label="Prüfsummen berechnen"
+                    data-i18n-title="boot.hash" data-i18n-aria-label="boot.hash">
               <svg class="icon icon--sm" aria-hidden="true"><use href="#shield-check"></use></svg>
             </button>
-            <button id="select-button" class="btn btn--secondary btn--sm" type="button">Auswahl</button>
+            <button id="select-button" class="btn btn--secondary btn--sm" type="button" data-i18n="boot.select">Auswahl</button>
           </div>
           <p id="image-summary" class="help" hidden></p>
         </div>
 
         <div class="field">
-          <label class="label" for="mode-select">Schreibmodus</label>
+          <label class="label" for="mode-select" data-i18n="mode.label">Schreibmodus</label>
           <select id="mode-select" class="select" disabled>
-            <option value="iso">ISO-Modus: Dateien kopieren, Stick bleibt beschreibbar</option>
-            <option value="dd">DD-Modus: Image 1:1 schreiben</option>
-            <option value="format" hidden>Nur formatieren</option>
-            <option value="freedos" hidden>FreeDOS installieren</option>
-            <option value="uefishell" hidden>UEFI-Shell installieren</option>
+            <option value="iso" data-i18n="mode.iso">ISO-Modus: Dateien kopieren, Stick bleibt beschreibbar</option>
+            <option value="dd" data-i18n="mode.dd">DD-Modus: Image 1:1 schreiben</option>
+            <option value="format" hidden data-i18n="mode.format">Nur formatieren</option>
+            <option value="freedos" hidden data-i18n="mode.freedos">FreeDOS installieren</option>
+            <option value="uefishell" hidden data-i18n="mode.uefishell">UEFI-Shell installieren</option>
           </select>
         </div>
 
         <div id="persistence-field" class="field" hidden>
-          <label class="label" for="persistence-input">Persistente Partition in GB (0: keine)</label>
+          <label class="label" for="persistence-input" data-i18n="mode.persistence">Persistente Partition in GB (0: keine)</label>
           <input id="persistence-input" class="input persistence-input" type="number" min="0" max="2048" step="1" value="0">
         </div>
 
         <div class="columns">
           <div class="field">
-            <label class="label" for="partition-select">Partitionsschema</label>
+            <label class="label" for="partition-select" data-i18n="partition.label">Partitionsschema</label>
             <select id="partition-select" class="select" disabled>
               <option value="mbr">MBR</option>
               <option value="gpt">GPT</option>
             </select>
           </div>
           <div class="field">
-            <label class="label" for="target-select">Zielsystem</label>
+            <label class="label" for="target-select" data-i18n="target.label">Zielsystem</label>
             <select id="target-select" class="select" disabled>
-              <option value="image">Wie im Image vorgesehen</option>
-              <option value="bios-uefi">BIOS oder UEFI</option>
-              <option value="bios" hidden>BIOS (oder UEFI mit CSM)</option>
-              <option value="uefi">UEFI (ohne CSM)</option>
-              <option value="none" hidden>Keins, nicht bootfähig</option>
+              <option value="image" data-i18n="target.image">Wie im Image vorgesehen</option>
+              <option value="bios-uefi" data-i18n="target.biosUefi">BIOS oder UEFI</option>
+              <option value="bios" hidden data-i18n="target.bios">BIOS (oder UEFI mit CSM)</option>
+              <option value="uefi" data-i18n="target.uefi">UEFI (ohne CSM)</option>
+              <option value="none" hidden data-i18n="target.none">Keins, nicht bootfähig</option>
             </select>
           </div>
         </div>
@@ -110,12 +113,12 @@
         <details class="advanced">
           <summary class="advanced__toggle">
             <svg class="icon icon--xs" aria-hidden="true"><use href="#chevron-right"></use></svg>
-            Erweiterte Laufwerkseigenschaften
+            <span data-i18n="drive.advanced">Erweiterte Laufwerkseigenschaften</span>
           </summary>
           <div class="advanced__body stack">
             <label class="checkbox">
               <input id="include-fixed" type="checkbox">
-              Feste Laufwerke und externe Festplatten anzeigen
+              <span data-i18n="drive.includeFixed">Feste Laufwerke und externe Festplatten anzeigen</span>
             </label>
           </div>
         </details>
@@ -123,16 +126,16 @@
     </section>
 
     <section class="card card--glass">
-      <h2 class="card__header">Formatierungsoptionen</h2>
+      <h2 class="card__header" data-i18n="format.title">Formatierungsoptionen</h2>
       <div class="card__body stack">
         <div class="field">
-          <label class="label" for="label-input">Laufwerksbezeichnung</label>
+          <label class="label" for="label-input" data-i18n="format.label">Laufwerksbezeichnung</label>
           <input id="label-input" class="input" type="text" maxlength="11" spellcheck="false" disabled>
         </div>
 
         <div class="columns">
           <div class="field">
-            <label class="label" for="filesystem-select">Dateisystem</label>
+            <label class="label" for="filesystem-select" data-i18n="format.fileSystem">Dateisystem</label>
             <select id="filesystem-select" class="select" disabled>
               <option value="fat32">FAT32</option>
               <option value="ntfs">NTFS</option>
@@ -144,9 +147,9 @@
             </select>
           </div>
           <div class="field">
-            <label class="label" for="cluster-select">Größe der Zuordnungseinheit</label>
+            <label class="label" for="cluster-select" data-i18n="format.cluster">Größe der Zuordnungseinheit</label>
             <select id="cluster-select" class="select" disabled>
-              <option>Standard</option>
+              <option data-i18n="format.clusterDefault">Standard</option>
             </select>
           </div>
         </div>
@@ -154,46 +157,46 @@
         <details class="advanced">
           <summary class="advanced__toggle">
             <svg class="icon icon--xs" aria-hidden="true"><use href="#chevron-right"></use></svg>
-            Erweiterte Formatierungsoptionen
+            <span data-i18n="format.advanced">Erweiterte Formatierungsoptionen</span>
           </summary>
           <div class="advanced__body stack">
             <label class="checkbox">
               <input type="checkbox" checked disabled>
-              Schnellformatierung
+              <span data-i18n="format.quick">Schnellformatierung</span>
             </label>
             <div class="cluster cluster--tight">
               <label class="checkbox grow">
                 <input id="badblocks-check" type="checkbox">
-                Auf defekte Blöcke prüfen
+                <span data-i18n="format.badBlocks">Auf defekte Blöcke prüfen</span>
               </label>
-              <select id="badblocks-passes" class="select passes-select" disabled aria-label="Anzahl der Durchgänge">
-                <option value="1">1 Durchgang</option>
-                <option value="2">2 Durchgänge</option>
-                <option value="3">3 Durchgänge</option>
-                <option value="4">4 Durchgänge</option>
+              <select id="badblocks-passes" class="select passes-select" disabled aria-label="Anzahl der Durchgänge" data-i18n-aria-label="format.passes">
+                <option value="1" data-i18n="format.pass1">1 Durchgang</option>
+                <option value="2" data-i18n="format.pass2">2 Durchgänge</option>
+                <option value="3" data-i18n="format.pass3">3 Durchgänge</option>
+                <option value="4" data-i18n="format.pass4">4 Durchgänge</option>
               </select>
             </div>
             <label class="checkbox">
               <input id="verify-check" type="checkbox" checked>
-              Nach dem Schreiben prüfen
+              <span data-i18n="format.verify">Nach dem Schreiben prüfen</span>
             </label>
           </div>
         </details>
-        <p id="mode-hint" class="help">Bitte zuerst ein Image auswählen.</p>
+        <p id="mode-hint" class="help" data-i18n="hint.none">Bitte zuerst ein Image auswählen.</p>
       </div>
     </section>
     </fieldset>
 
     <section class="card card--glass">
-      <h2 class="card__header">Status</h2>
+      <h2 class="card__header" data-i18n="status.title">Status</h2>
       <div class="card__body stack">
         <progress id="progress" class="progress-bar" max="1" value="0"></progress>
-        <p id="status" class="status" role="status">Bereit</p>
+        <p id="status" class="status" role="status" data-i18n="status.ready">Bereit</p>
       </div>
     </section>
 
     <div id="hash-panel" class="card card--glass" hidden>
-      <h2 class="card__header">Prüfsummen</h2>
+      <h2 class="card__header" data-i18n="hash.title">Prüfsummen</h2>
       <div class="card__body">
         <dl id="hash-results" class="details details--mono"></dl>
       </div>
@@ -202,8 +205,8 @@
     <footer class="spread">
       <button class="btn btn--glass btn--sm" type="button" data-theme-toggle></button>
       <div class="cluster cluster--tight">
-        <button id="start-button" class="btn btn--primary btn--sm" type="button" disabled>Start</button>
-        <button id="close-button" class="btn btn--secondary btn--sm" type="button">Schließen</button>
+        <button id="start-button" class="btn btn--primary btn--sm" type="button" disabled data-i18n="action.start">Start</button>
+        <button id="close-button" class="btn btn--secondary btn--sm" type="button" data-i18n="action.close">Schließen</button>
       </div>
     </footer>
 
@@ -212,53 +215,53 @@
 
   <div id="windows-layer" class="modal__backdrop dialog-layer" hidden>
     <div class="modal glass glass--strong windows-dialog" role="dialog" aria-modal="true" aria-labelledby="windows-title">
-      <h3 class="modal__title" id="windows-title">Windows-Installation anpassen</h3>
+      <h3 class="modal__title" id="windows-title" data-i18n="windows.title">Windows-Installation anpassen</h3>
       <div class="stack stack--tight">
         <label class="checkbox">
           <input id="win-hardware" type="checkbox" checked>
-          Anforderungen an TPM 2.0, Secure Boot und 4 GB RAM entfernen
+          <span data-i18n="windows.hardware">Anforderungen an TPM 2.0, Secure Boot und 4 GB RAM entfernen</span>
         </label>
         <label class="checkbox">
           <input id="win-online" type="checkbox" checked>
-          Anforderung an ein Microsoft-Konto und Internet entfernen
+          <span data-i18n="windows.online">Anforderung an ein Microsoft-Konto und Internet entfernen</span>
         </label>
         <div class="cluster cluster--tight">
           <label class="checkbox">
             <input id="win-account" type="checkbox">
-            Lokales Konto anlegen:
+            <span data-i18n="windows.account">Lokales Konto anlegen:</span>
           </label>
           <input id="win-account-name" class="input grow" type="text" maxlength="20" spellcheck="false"
-                 aria-label="Name des lokalen Kontos" disabled>
+                 aria-label="Name des lokalen Kontos" data-i18n-aria-label="windows.accountName" disabled>
         </div>
         <label class="checkbox">
           <input id="win-locale" type="checkbox">
-          <span>Sprache und Region wie auf diesem Rechner (<span id="win-locale-name"></span>)</span>
+          <span><span data-i18n="windows.locale">Sprache und Region wie auf diesem Rechner</span> (<span id="win-locale-name"></span>)</span>
         </label>
         <label class="checkbox">
           <input id="win-privacy" type="checkbox">
-          Fragen zur Datenerfassung mit Nein beantworten
+          <span data-i18n="windows.privacy">Fragen zur Datenerfassung mit Nein beantworten</span>
         </label>
         <label class="checkbox">
           <input id="win-encryption" type="checkbox">
-          Automatische Geräteverschlüsselung (BitLocker) abschalten
+          <span data-i18n="windows.encryption">Automatische Geräteverschlüsselung (BitLocker) abschalten</span>
         </label>
         <p id="win-error" class="help status--error" hidden></p>
       </div>
       <div class="modal__actions">
-        <button id="win-cancel" class="btn btn--ghost btn--sm" type="button">Abbrechen</button>
-        <button id="win-ok" class="btn btn--primary btn--sm" type="button">OK</button>
+        <button id="win-cancel" class="btn btn--ghost btn--sm" type="button" data-i18n="action.cancel">Abbrechen</button>
+        <button id="win-ok" class="btn btn--primary btn--sm" type="button" data-i18n="action.ok">OK</button>
       </div>
     </div>
   </div>
   <div id="confirm-layer" class="modal__backdrop dialog-layer" hidden>
     <div class="modal glass glass--strong" role="dialog" aria-modal="true"
          aria-labelledby="confirm-title" aria-describedby="confirm-text">
-      <h3 class="modal__title" id="confirm-title">Alle Daten werden gelöscht</h3>
+      <h3 class="modal__title" id="confirm-title" data-i18n="confirm.title">Alle Daten werden gelöscht</h3>
       <p id="confirm-text"></p>
       <div class="modal__actions">
-        <button id="confirm-cancel" class="btn btn--ghost btn--sm" type="button">Abbrechen</button>
+        <button id="confirm-cancel" class="btn btn--ghost btn--sm" type="button" data-i18n="action.cancel">Abbrechen</button>
         <button id="confirm-ok" class="btn btn--danger btn--sm" type="button">
-          <svg class="icon icon--sm" aria-hidden="true"><use href="#alert-triangle"></use></svg>Schreiben
+          <svg class="icon icon--sm" aria-hidden="true"><use href="#alert-triangle"></use></svg><span data-i18n="action.write">Schreiben</span>
         </button>
       </div>
     </div>

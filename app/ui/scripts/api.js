@@ -2,6 +2,8 @@
 // Dünne Schicht über die Tauri-Brücke, damit der Rest der Oberfläche
 // nichts von Tauri wissen muss.
 
+import { t } from "./i18n.js";
+
 const { invoke } = window.__TAURI__.core;
 const { open, save } = window.__TAURI__.dialog;
 const { getCurrentWindow } = window.__TAURI__.window;
@@ -38,8 +40,8 @@ export async function chooseImage() {
     multiple: false,
     directory: false,
     filters: [
-      { name: "Images", extensions: ["iso", "img", "bin", "raw", "gz", "xz", "bz2", "zst", "zip", "vhd", "vhdx"] },
-      { name: "Alle Dateien", extensions: ["*"] },
+      { name: t("filter.images"), extensions: ["iso", "img", "bin", "raw", "gz", "xz", "bz2", "zst", "zip", "vhd", "vhdx"] },
+      { name: t("filter.all"), extensions: ["*"] },
     ],
   });
   return typeof selected === "string" ? selected : null;
@@ -50,9 +52,9 @@ export async function chooseBackupFile(defaultName) {
   const selected = await save({
     defaultPath: defaultName,
     filters: [
-      { name: "VHDX (ohne leere Bereiche, Windows bindet es direkt ein)", extensions: ["vhdx"] },
-      { name: "VHD (Windows bindet es direkt ein)", extensions: ["vhd"] },
-      { name: "Roh-Image", extensions: ["img"] },
+      { name: t("filter.vhdx"), extensions: ["vhdx"] },
+      { name: t("filter.vhd"), extensions: ["vhd"] },
+      { name: t("filter.raw"), extensions: ["img"] },
     ],
   });
   return typeof selected === "string" ? selected : null;

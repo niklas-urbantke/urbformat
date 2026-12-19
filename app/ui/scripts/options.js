@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Schreibmodus und Formatierungsoptionen, abhängig vom gewählten Image.
 
+import { language, t } from "./i18n.js";
 import { currentImage } from "./image.js";
 
 const bootSelect = document.getElementById("boot-select");
@@ -16,24 +17,10 @@ const persistenceField = document.getElementById("persistence-field");
 const persistenceInput = document.getElementById("persistence-input");
 const GIB = 1024 ** 3;
 
-const HINTS = {
-  none: "Bitte zuerst ein Image auswählen.",
-  dd: "Im DD-Modus wird das Image unverändert geschrieben, Formatierungsoptionen entfallen.",
-  iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
-  windows: "Windows-Medium: NTFS, install.wim bleibt ganz. UEFI startet über UEFI:NTFS, auch mit Secure Boot.",
-  ntfs: "Per UEFI startet der Stick auf NTFS über UEFI:NTFS.",
-  exfat: "Per UEFI startet der Stick auf exFAT über UEFI:NTFS.",
-  persistence: "Änderungen im Live-System bleiben auf einer ext3-Partition erhalten.",
-  unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
-  format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
-  formatNtfs: "Das Laufwerk bekommt eine leere NTFS-Partition und ist nicht bootfähig. macOS liest NTFS nur.",
-  formatExfat: "Das Laufwerk bekommt eine leere exFAT-Partition und ist nicht bootfähig. Windows, macOS und Linux lesen und schreiben exFAT.",
-  formatExt: "Das Laufwerk bekommt eine leere Linux-Partition und ist nicht bootfähig. Windows und macOS lesen sie ohne Zusatzprogramme nicht.",
-  freedos:
-    "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
-  uefishell:
-    "Die UEFI-Shell 2.2 startet per UEFI auf PCs mit x64, ARM64 und 32-Bit-UEFI. Mit Secure Boot startet sie nicht, es muss dafür aus sein.",
-};
+/** Hinweis unter den Formatierungsoptionen, Schlüssel ohne das Präfix „hint.“. */
+function hint(name) {
+  return t(`hint.${name}`);
+}
 
 /** Startarten, die nur formatieren und Dateien mitbringen statt ein Image zu schreiben. */
 const BUNDLED = { freedos: { label: "FREEDOS", target: "bios" }, uefishell: { label: "UEFI_SHELL", target: "uefi" } };
@@ -103,33 +90,24 @@ function applyFileSystem(image, isoMode) {
   }
 }
 
-/** Die Gründe kommen aus dem Kern auf Englisch, die häufigen gibt es übersetzt. */
+/** Die Gründe kommen aus dem Kern auf Englisch; für andere Sprachen gibt es die häufigen übersetzt. */
+const BIOS_REASONS = [
+  ["SYSLINUX needs FAT32", "bios.syslinuxFat32"],
+  ["there is no BIOS boot code for exFAT", "bios.exfat"],
+  ["the Windows ISO has no BOOTMGR", "bios.noBootmgr"],
+  ["the ISO does not boot via ISOLINUX", "bios.noIsolinux"],
+  ["the ISO uses ISOLINUX", "bios.isolinuxVersion"],
+  ["the ISO uses the distribution build", "bios.grubDistribution"],
+  ["the ISO uses GRUB", "bios.grubVersion"],
+  ["GRUB needs the MBR partition scheme", "bios.grubMbr"],
+];
+
 function biosReason(reason) {
-  if (reason.startsWith("SYSLINUX needs FAT32")) {
-    return "SYSLINUX braucht FAT32, auf NTFS startet der Stick nur per UEFI";
+  if (language === "en") {
+    return reason;
   }
-  if (reason.startsWith("there is no BIOS boot code for exFAT")) {
-    return "Für exFAT gibt es keinen BIOS-Bootcode";
-  }
-  if (reason.startsWith("the Windows ISO has no BOOTMGR")) {
-    return "Dem Windows-ISO fehlt BOOTMGR";
-  }
-  if (reason.startsWith("the ISO does not boot via ISOLINUX")) {
-    return "Das ISO startet nicht über ISOLINUX";
-  }
-  if (reason.startsWith("the ISO uses ISOLINUX")) {
-    return "Das ISO nutzt eine andere ISOLINUX-Version als urbformat";
-  }
-  if (reason.startsWith("the ISO uses the distribution build")) {
-    return "Das ISO nutzt ein angepasstes GRUB seiner Distribution, das zum GRUB von urbformat nicht passt. Im DD-Modus startet es auch per BIOS";
-  }
-  if (reason.startsWith("the ISO uses GRUB")) {
-    return "Das ISO nutzt eine GRUB-Version, für die urbformat keinen BIOS-Start mitbringt";
-  }
-  if (reason.startsWith("GRUB needs the MBR partition scheme")) {
-    return "GRUB braucht für den BIOS-Start das Partitionsschema MBR";
-  }
-  return reason;
+  const known = BIOS_REASONS.find(([prefix]) => reason.startsWith(prefix));
+  return known ? t(known[1]) : reason;
 }
 
 function applyMode() {
@@ -157,14 +135,14 @@ function applyMode() {
     applyLabelLimit();
     targetSelect.value = bundled ? bundled.target : "none";
     const formatHints = {
-      fat32: HINTS.format,
-      ntfs: HINTS.formatNtfs,
-      exfat: HINTS.formatExfat,
-      ext2: HINTS.formatExt,
-      ext3: HINTS.formatExt,
-      ext4: HINTS.formatExt,
+      fat32: "format",
+      ntfs: "formatNtfs",
+      exfat: "formatExfat",
+      ext2: "formatExt",
+      ext3: "formatExt",
+      ext4: "formatExt",
     };
-    modeHint.textContent = bundled ? HINTS[bootSelect.value] : formatHints[filesystemSelect.value];
+    modeHint.textContent = hint(bundled ? bootSelect.value : formatHints[filesystemSelect.value]);
     document.dispatchEvent(new Event("selection-change"));
     return;
   }
@@ -176,28 +154,28 @@ function applyMode() {
   labelInput.disabled = !isoMode;
   filesystemSelect.disabled = !isoMode;
   targetSelect.value = isoMode ? isoTarget(image) : "image";
-  modeHint.textContent = !image ? HINTS.none : HINTS[mode ?? "unsupported"];
+  modeHint.textContent = hint(!image ? "none" : (mode ?? "unsupported"));
   if (isoMode && filesystemSelect.value === "ntfs") {
-    modeHint.textContent = image.boot?.windows ? HINTS.windows : `${HINTS.iso} ${HINTS.ntfs}`;
+    modeHint.textContent = image.boot?.windows ? hint("windows") : `${hint("iso")} ${hint("ntfs")}`;
   }
   if (isoMode && filesystemSelect.value === "exfat") {
-    modeHint.textContent = `${HINTS.iso} ${HINTS.exfat}`;
+    modeHint.textContent = `${hint("iso")} ${hint("exfat")}`;
   }
   // Persistenz wie bei Rufus nur für Ubuntu- und Debian-Live-ISOs auf FAT32.
   const persistence = isoMode && Boolean(image.boot?.persistence) && filesystemSelect.value === "fat32";
   persistenceField.hidden = !persistence;
   if (persistence && persistenceSize() > 0) {
-    modeHint.textContent += ` ${HINTS.persistence}`;
+    modeHint.textContent += ` ${hint("persistence")}`;
   }
   const biosProblem = isoMode && image.boot ? biosSupport(image, filesystemSelect.value) : null;
   if (biosProblem) {
-    modeHint.textContent += ` Kein BIOS-Start: ${biosReason(biosProblem)}.`;
+    modeHint.textContent += ` ${t("hint.noBios", { reason: biosReason(biosProblem) })}`;
   }
   const revoked = image?.boot?.revokedLoaders ?? [];
   if (revoked.length > 0) {
     // Gilt für DD- und ISO-Modus, die Bootloader sind dieselben.
     const names = revoked.map((loader) => loader.path).join(", ");
-    modeHint.textContent += ` Achtung: ${names} ist für Secure Boot gesperrt. PCs mit aktuellen Secure-Boot-Updates starten den Stick nur mit ausgeschaltetem Secure Boot.`;
+    modeHint.textContent += ` ${t("hint.revoked", { names })}`;
   }
   document.dispatchEvent(new Event("selection-change"));
 }

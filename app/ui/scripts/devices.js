@@ -3,6 +3,7 @@
 
 import { listDevices } from "./api.js";
 import { deviceLabel } from "./format.js";
+import { t } from "./i18n.js";
 import { setStatus } from "./status.js";
 
 const select = document.getElementById("device-select");
@@ -30,13 +31,13 @@ export async function refreshDevices() {
     devicesByPath = new Map(devices.map((device) => [device.path, device]));
     const options = devices.map((device) => new Option(deviceLabel(device), device.path));
     if (options.length === 0) {
-      options.push(new Option("Keine Wechseldatenträger gefunden", ""));
+      options.push(new Option(t("devices.none"), ""));
     }
     select.replaceChildren(...options);
-    deviceCount.textContent = devices.length === 1 ? "1 Laufwerk gefunden" : `${devices.length} Laufwerke gefunden`;
+    deviceCount.textContent = devices.length === 1 ? t("devices.one") : t("devices.many", { count: devices.length });
   } catch (error) {
     devicesByPath = new Map();
-    select.replaceChildren(new Option("Laufwerksliste nicht verfügbar", ""));
+    select.replaceChildren(new Option(t("devices.unavailable"), ""));
     deviceCount.textContent = "";
     setStatus(String(error), true);
   }
