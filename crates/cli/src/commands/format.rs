@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Formats a drive with one empty FAT32 partition.
+//! Formats a drive with one FAT32 partition, empty or with FreeDOS.
 
 use std::path::PathBuf;
 
 use urbformat_core::partition::PartitionScheme;
 use urbformat_core::progress::{CancelToken, Progress};
-use urbformat_jobs::FormatJob;
+use urbformat_jobs::{FormatBoot, FormatJob};
 
 use super::write::PhaseDisplay;
 
@@ -16,6 +16,9 @@ pub struct Args {
     pub yes: bool,
     pub include_fixed: bool,
     pub size: Option<u64>,
+    pub freedos: bool,
+    /// FreeDOS keyboard layout or language, e.g. "de"; `None`: US layout.
+    pub keyboard: Option<String>,
 }
 
 pub fn run(args: &Args) -> super::Result {
@@ -27,12 +30,20 @@ pub fn run(args: &Args) -> super::Result {
         label: args.label.clone(),
         include_fixed: args.include_fixed,
         file_size: args.size,
+        boot: if args.freedos {
+            // Sprachcodes wie "de-AT" werden auf das FreeDOS-Layout abgebildet.
+            let keyboard = args.keyboard.as_deref().and_then(urbformat_core::freedos::keyboard_layout);
+            FormatBoot::FreeDos { keyboard: keyboard.map(str::to_string) }
+        } else {
+            FormatBoot::None
+        },
     };
     let mut display = PhaseDisplay::default();
     let label = urbformat_jobs::run_format(&job, &CancelToken::new(), &mut |p| {
         display.update(p.phase, Progress { done: p.done, total: p.total })
     })?;
     display.finish();
-    println!("Formatted {name} with FAT32, label {label}.");
+    let extra = if args.freedos { " and FreeDOS" } else { "" };
+    println!("Formatted {name} with FAT32{extra}, label {label}.");
     Ok(())
 }

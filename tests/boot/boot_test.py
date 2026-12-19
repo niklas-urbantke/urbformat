@@ -10,6 +10,7 @@ Usage:
     boot_test.py make-iso OUTPUT.iso     build the test ISO
     boot_test.py boot IMAGE [--bios] [--uefi]
                                          boot IMAGE as USB stick, default: both
+    boot_test.py boot-dos IMAGE          boot a FreeDOS stick via BIOS
 
 Needs xorriso, syslinux, systemd-boot, mtools, qemu-system-x86 and OVMF
 (Arch: syslinux, systemd, edk2-ovmf; Ubuntu: isolinux, syslinux-common,
@@ -30,6 +31,9 @@ from pathlib import Path
 # Das gilt für ISOLINUX (DD-Modus) wie für SYSLINUX (ISO-Modus von urbformat).
 BIOS_MARKER = "URBFORMAT_BIOS_OK"
 UEFI_MARKER = "URBFORMAT_UEFI_OK"
+# Wird nur für den Test an AUTOEXEC.BAT einer Kopie angehängt: FreeDOS hat
+# dann Kernel, Shell und AUTOEXEC.BAT geladen.
+DOS_MARKER = "URBFORMAT_DOS_OK"
 VOLUME_LABEL = "URBTEST"
 
 def find(*candidates):
@@ -109,9 +113,23 @@ def make_iso(output):
         ])
 
 
-def boot(image, uefi, timeout=40):
+def boot_dos(image):
+    """Hängt an AUTOEXEC.BAT einer Kopie eine Ausgabe auf COM1 an und startet sie per BIOS."""
+    with tempfile.TemporaryDirectory() as temp:
+        copy = Path(temp) / "dos.img"
+        shutil.copy(image, copy)
+        # Die Partition beginnt bei urbformat immer bei 1 MiB.
+        volume = f"{copy}@@1M"
+        autoexec = subprocess.run(["mtype", "-i", volume, "::/AUTOEXEC.BAT"], check=True, capture_output=True).stdout
+        patched = Path(temp) / "AUTOEXEC.BAT"
+        patched.write_bytes(autoexec + f"ECHO {DOS_MARKER}>COM1\r\n".encode())
+        run(["mcopy", "-o", "-i", volume, str(patched), "::/AUTOEXEC.BAT"])
+        return boot(copy, uefi=False, marker=DOS_MARKER)
+
+
+def boot(image, uefi, timeout=40, marker=None):
     """Startet image als USB-Stick in QEMU und wartet auf die Markierung."""
-    marker = UEFI_MARKER if uefi else BIOS_MARKER
+    marker = marker or (UEFI_MARKER if uefi else BIOS_MARKER)
     with tempfile.TemporaryDirectory() as temp:
         log = Path(temp) / "serial.log"
         command = [
@@ -153,12 +171,18 @@ def main():
     boot_parser.add_argument("image", type=Path)
     boot_parser.add_argument("--bios", action="store_true")
     boot_parser.add_argument("--uefi", action="store_true")
+    dos_parser = commands.add_parser("boot-dos")
+    dos_parser.add_argument("image", type=Path)
     args = parser.parse_args()
 
     if args.command == "make-iso":
         make_iso(args.output)
         print(f"Test-ISO erstellt: {args.output}")
         return 0
+    if args.command == "boot-dos":
+        ok = boot_dos(args.image)
+        print(f"FreeDOS: {'bootet' if ok else 'FEHLER, keine Markierung gesehen'}")
+        return 0 if ok else 1
 
     modes = [("BIOS", False), ("UEFI", True)]
     if args.bios or args.uefi:

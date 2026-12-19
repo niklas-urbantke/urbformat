@@ -61,7 +61,7 @@ enum Command {
         #[arg(long)]
         include_fixed: bool,
     },
-    /// Format a drive without making it bootable (one FAT32 partition)
+    /// Format a drive with one FAT32 partition, empty or with FreeDOS
     Format {
         /// Drive (e.g. /dev/sdb) or image file
         target: PathBuf,
@@ -79,6 +79,12 @@ enum Command {
         /// Size of a new image file, e.g. 8G or 512M
         #[arg(long, value_parser = parse_size)]
         size: Option<u64>,
+        /// Make the drive boot FreeDOS (BIOS only, needs --scheme mbr)
+        #[arg(long)]
+        freedos: bool,
+        /// Keyboard layout for FreeDOS as language code, e.g. de or fr (default: US)
+        #[arg(long, requires = "freedos")]
+        keyboard: Option<String>,
     },
     /// Write an image to a drive or image file
     Write {
@@ -157,8 +163,17 @@ fn main() -> ExitCode {
         Command::Check { drive, passes, length, yes, include_fixed } => {
             commands::check::run(&commands::check::Args { drive, passes, length, yes, include_fixed })
         }
-        Command::Format { target, label, scheme, yes, include_fixed, size } => {
-            commands::format::run(&commands::format::Args { target, label, scheme: scheme.into(), yes, include_fixed, size })
+        Command::Format { target, label, scheme, yes, include_fixed, size, freedos, keyboard } => {
+            commands::format::run(&commands::format::Args {
+                target,
+                label,
+                scheme: scheme.into(),
+                yes,
+                include_fixed,
+                size,
+                freedos,
+                keyboard,
+            })
         }
         Command::Write { image, target, verify, yes, include_fixed, force, mode, scheme, label, size } => {
             let mode = match mode {
