@@ -44,7 +44,7 @@ mod tests {
     use std::io::{Read, Seek, SeekFrom, Write};
 
     fn send_fd(socket: &UnixStream, fd: libc::c_int) {
-        let mut data = [b'x'];
+        let mut data = *b"x";
         let mut iov = libc::iovec { iov_base: data.as_mut_ptr().cast(), iov_len: 1 };
         let mut control = [0u64; 8];
         // SAFETY: wie oben, hier für die Gegenrichtung im Test.

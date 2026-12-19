@@ -10,6 +10,17 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 
 const SYNC_INTERVAL: u64 = 32 * 1024 * 1024;
 
+/// Writes everything through: on drives with the platform's own rules, on
+/// image files with a normal sync.
+pub(crate) fn sync(file: &File, is_device: bool) -> crate::Result<()> {
+    if is_device {
+        urbformat_platform::sync_drive(file)?;
+    } else {
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
 pub(crate) struct SyncingFile<'a> {
     file: &'a mut File,
     unsynced: u64,
@@ -34,7 +45,8 @@ impl Write for SyncingFile<'_> {
         let written = self.file.write(data)?;
         self.unsynced += written as u64;
         if self.unsynced >= self.interval {
-            self.file.sync_data()?;
+            // Nur für Laufwerke aktiv, siehe new().
+            urbformat_platform::sync_drive(self.file).map_err(|error| io::Error::other(error.to_string()))?;
             self.unsynced = 0;
         }
         Ok(written)

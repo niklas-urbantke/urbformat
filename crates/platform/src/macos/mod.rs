@@ -118,6 +118,19 @@ pub fn open_for_read(device: &Device) -> Result<DriveFile> {
     open_raw(device, libc::O_RDONLY, false).map(DriveFile::new)
 }
 
+pub fn sync_drive(file: &File) -> Result<()> {
+    // File::sync_all nutzt unter macOS F_FULLFSYNC, das rohe Geräte ablehnen.
+    // SAFETY: Der Deskriptor gehört zu einer offenen Datei.
+    if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::ENOTTY) | Some(libc::EINVAL) | Some(libc::ENOTSUP) => Ok(()),
+        _ => Err(Error::Io(error)),
+    }
+}
+
 pub fn drop_caches(file: &File) -> Result<()> {
     // Das rohe Gerät ist ohnehin ungepuffert, F_NOCACHE schadet aber nicht.
     // SAFETY: Der Deskriptor gehört zu einer offenen Datei.

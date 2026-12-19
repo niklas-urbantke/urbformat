@@ -50,7 +50,7 @@ pub fn run_dd(job: &DdJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(Job
     })?;
 
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
-    file.sync_all()?;
+    crate::syncing::sync(&file, job.target.is_device())?;
 
     if job.verify {
         if job.target.is_device() {

@@ -26,7 +26,7 @@ pub struct CheckJob {
 
 /// Sync and drop the cache, so that reading reaches the hardware.
 fn settle(file: &File, is_device: bool) -> Result<()> {
-    file.sync_all()?;
+    crate::syncing::sync(file, is_device)?;
     if is_device {
         urbformat_platform::drop_caches(file)?;
     }

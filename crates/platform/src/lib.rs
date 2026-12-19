@@ -95,3 +95,10 @@ pub fn open_for_read(device: &Device) -> Result<DriveFile> {
 pub fn drop_caches(file: &File) -> Result<()> {
     imp::drop_caches(file)
 }
+
+/// Waits until everything written has reached the drive. Raw drives behave
+/// differently from files here: macOS rejects F_FULLFSYNC on them and
+/// Windows may answer "incorrect function", although both write through.
+pub fn sync_drive(file: &File) -> Result<()> {
+    imp::sync_drive(file)
+}

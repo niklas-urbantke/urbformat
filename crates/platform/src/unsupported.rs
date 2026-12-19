@@ -21,6 +21,10 @@ pub fn open_for_read(_device: &Device) -> Result<DriveFile> {
     Err(Error::Unsupported("reading drives"))
 }
 
+pub fn sync_drive(file: &File) -> Result<()> {
+    file.sync_all().map_err(Error::Io)
+}
+
 pub fn drop_caches(_file: &File) -> Result<()> {
     Ok(())
 }

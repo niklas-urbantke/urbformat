@@ -16,7 +16,9 @@ use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_INVALID_FUNCTION, ERROR_SHARING_VIOLATION, HANDLE, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_READ, FILE_SHARE_WRITE, FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetVolumeNameForVolumeMountPointW,
     GetVolumePathNameW, GetVolumePathNamesForVolumeNameW, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
@@ -257,6 +259,15 @@ pub fn open_for_read(device: &Device) -> Result<DriveFile> {
         .open(&path)
         .map(DriveFile::new)
         .map_err(|e| map_open_error(e, &path))
+}
+
+pub fn sync_drive(file: &File) -> Result<()> {
+    match file.sync_all() {
+        // Physische Laufwerke werden ungepuffert beschrieben, manche Treiber
+        // (etwa für VHDs) kennen FlushFileBuffers trotzdem nicht.
+        Err(error) if error.raw_os_error() == Some(ERROR_INVALID_FUNCTION as i32) => Ok(()),
+        other => other.map_err(Error::Io),
+    }
 }
 
 /// Physical drives are not cached by Windows, so verifying reads the hardware anyway.

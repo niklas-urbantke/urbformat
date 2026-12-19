@@ -55,7 +55,7 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
         device.flush()?;
     }
     on_progress(JobProgress { phase: Phase::Syncing, done: 0, total: None });
-    file.sync_all()?;
+    crate::syncing::sync(&file, job.target.is_device())?;
     Ok(label)
 }
 

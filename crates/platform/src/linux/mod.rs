@@ -100,6 +100,10 @@ fn open_directly(device: &Device) -> Result<File> {
         })
 }
 
+pub fn sync_drive(file: &File) -> Result<()> {
+    file.sync_all().map_err(Error::Io)
+}
+
 pub fn drop_caches(file: &File) -> Result<()> {
     // SAFETY: Der Dateideskriptor gehört zu einer offenen Datei.
     let result = unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
