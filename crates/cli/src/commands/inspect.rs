@@ -17,7 +17,21 @@ pub fn run(path: &Path) -> super::Result {
             println!("Boot:  {}", if iso.bootable { "El Torito (bootable)" } else { "not bootable" });
             match iso.hybrid {
                 Some(table) => println!("DD:    ISOHybrid with {table:?} partition table, suitable for DD mode"),
-                None => println!("DD:    not ISOHybrid, needs ISO mode (not implemented yet)"),
+                None => println!("DD:    not ISOHybrid, needs ISO mode"),
+            }
+            let boot = urbformat_jobs::iso_boot_support(path)?;
+            let firmware = match (boot.bios_unsupported.is_none(), boot.uefi) {
+                (true, true) => "BIOS and UEFI",
+                (true, false) => "BIOS only",
+                (false, true) => "UEFI only",
+                (false, false) => "neither BIOS nor UEFI",
+            };
+            println!("ISO mode: boots via {firmware}");
+            if let Some(reason) = &boot.bios_unsupported {
+                println!("          no BIOS boot: {reason}");
+            }
+            for loader in &boot.revoked_loaders {
+                println!("warning: {} is revoked, {}. It only starts with Secure Boot switched off.", loader.path, loader.reason);
             }
         }
         ImageKind::Disk { partition_table } => println!("Type:  disk image with {partition_table:?} partition table"),

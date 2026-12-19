@@ -21,7 +21,7 @@ pub use check::{CheckJob, MAX_PASSES, run_check};
 pub use dd::{DdJob, run_dd};
 pub use error::{JobError, Result};
 pub use format::{FormatBoot, FormatJob, run_format};
-pub use iso::{IsoBootSupport, IsoJob, IsoReport, iso_boot_support, run_iso};
+pub use iso::{IsoBootSupport, IsoJob, IsoReport, RevokedLoader, iso_boot_support, run_iso};
 pub use target::Target;
 
 use serde::Serialize;

@@ -6,14 +6,14 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, BufReader, Read, Seek, Write};
 use std::path::PathBuf;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::filesystem::{FAT32_MAX_FILE_SIZE, Fat32Writer, FatReader, PartitionSlice, TreeWriter, fat_label};
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType};
-use urbformat_core::syslinux;
+use urbformat_core::{secureboot, syslinux};
 use urbformat_core::progress::{CancelToken, Progress};
 
 use crate::bios::{self, BiosBoot};
@@ -61,6 +61,32 @@ pub struct IsoBootSupport {
     pub uefi: bool,
     /// Why BIOS boot is not possible, `None` if it is.
     pub bios_unsupported: Option<String>,
+    /// UEFI boot loaders that Secure Boot refuses (DBX or SBAT).
+    pub revoked_loaders: Vec<RevokedLoader>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct RevokedLoader {
+    pub path: String,
+    pub reason: String,
+}
+
+/// EFI binaries larger than this are no boot loaders; Rufus uses the same limit.
+const MAX_LOADER_SIZE: u64 = 64 * 1024 * 1024;
+
+/// Checks every .efi file of the ISO against the Secure Boot revocation lists.
+fn revoked_loaders<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Result<Vec<RevokedLoader>> {
+    let mut revoked = Vec::new();
+    for entry in &tree.entries {
+        let is_efi = entry.path.last().is_some_and(|name| name.to_ascii_lowercase().ends_with(".efi"));
+        if entry.is_dir || !is_efi || entry.size > MAX_LOADER_SIZE {
+            continue;
+        }
+        if let Some(reason) = secureboot::check(&iso.read_file(entry)?) {
+            revoked.push(RevokedLoader { path: entry.path_string(), reason: reason.to_string() });
+        }
+    }
+    Ok(revoked)
 }
 
 /// Looks into the ISO before writing, e.g. for the interface.
@@ -71,7 +97,8 @@ pub fn iso_boot_support(image: &std::path::Path) -> Result<IsoBootSupport> {
         BiosBoot::Syslinux { .. } => None,
         BiosBoot::Unsupported(reason) => Some(reason),
     };
-    Ok(IsoBootSupport { uefi: UEFI_LOADERS.iter().any(|path| tree.find(path).is_some()), bios_unsupported })
+    let revoked_loaders = revoked_loaders(&mut iso, &tree)?;
+    Ok(IsoBootSupport { uefi: UEFI_LOADERS.iter().any(|path| tree.find(path).is_some()), bios_unsupported, revoked_loaders })
 }
 
 pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> Result<IsoReport> {
