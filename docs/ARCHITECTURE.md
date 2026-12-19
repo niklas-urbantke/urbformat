@@ -11,6 +11,8 @@ crates/core/        urbformat-core: plattformunabhängiger Kern, kennt nur Daten
   src/image.rs        Image-Erkennung anhand der ersten Bytes
   src/source.rs       Image als Datenstrom, Entpacken, Fortschritt
   src/zip.rs          ZIP-Archiv mit einer Datei lesen (für den DD-Modus)
+  src/virtual_disk/   VHD und VHDX lesen (fest und dynamisch), festes VHD und dynamisches VHDX
+                      schreiben; src/crc32c.rs für die Prüfsummen von VHDX
   src/write.rs        DD-Schreiben und Verifizieren
   src/iso9660/        ISO 9660 mit Rock Ridge und Joliet lesen, UDF für Windows-ISOs
   src/partition.rs    MBR und GPT planen und schreiben

@@ -10,7 +10,8 @@ Windows-Installationssticks da, aus Phase 4 Blockprüfung, Sichern, FreeDOS und 
 
 Vorhanden und am echten USB-Stick (Linux) getestet:
 
-- **DD-Modus** aus Roh-Images und gz, xz, bz2, zstd, ZIP (eine Datei im Archiv), mit Verifizierung
+- **DD-Modus** aus Roh-Images und gz, xz, bz2, zstd, ZIP (eine Datei im Archiv), VHD und VHDX
+  (fest und dynamisch, ohne differenzierende Platten), mit Verifizierung
 - **ISO-Modus** für Linux-ISOs: ISO 9660 mit Rock Ridge und Joliet lesen, MBR oder GPT anlegen,
   eigenes FAT32 schreiben, Dateien kopieren, Bezeichnung in Bootloader-Konfigurationen anpassen,
   Ergebnis zurücklesen und vergleichen. Startet per UEFI und, wenn das ISO ISOLINUX 6 nutzt,
@@ -35,7 +36,9 @@ Vorhanden und am echten USB-Stick (Linux) getestet:
   Oberfläche (D-017)
 - **Formatieren** ohne Bootfähigkeit (eine Partition mit FAT32, NTFS, exFAT, ext2, ext3 oder ext4)
 - **Blockprüfung**: Kapazitätsprobe gegen gefälschte Sticks, danach 1 bis 4 Durchgänge mit Testmuster
-- **Sichern** eines Laufwerks als Roh-Image oder festes VHD (`urbformat backup`, Endung .vhd; in der Oberfläche über den Knopf neben der Laufwerksauswahl)
+- **Sichern** eines Laufwerks als Roh-Image, festes VHD oder dynamisches VHDX ohne leere Blöcke
+  (D-025; `urbformat backup`, Format nach Endung; in der Oberfläche über den Knopf neben der
+  Laufwerksauswahl). VHDX gegen `qemu-img check` und am echten Stick geprüft
 - **Prüfsummen** MD5, SHA-1, SHA-256, SHA-512
 - **Ohne Root unter Linux**: Aushängen und Öffnen über udisks2, polkit fragt nach dem Passwort
 - **Kommandozeile** `list`, `inspect`, `hash`, `write`, `format`, `check`, `backup`
@@ -62,7 +65,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 - exFAT startet im ISO-Modus per BIOS nur über GRUB, sonst nur per UEFI (kein eigener Bootcode).
 - NTFS und FAT32 nur auf Laufwerken mit 512-Byte-Sektoren.
 - Windows To Go fehlt (offene Frage O-4).
-- Sichern als VHDX und Grub4DOS fehlen.
+- Grub4DOS fehlt. Sichern als ISO (wie Rufus bei optischen Laufwerken) fehlt.
 - Secure-Boot-Prüfung ohne Widerruf von Zertifikaten (PCA 2011), wie Rufus außerhalb des
   Expertenmodus (D-017).
 - Windows und macOS sind auf echter Hardware ungetestet. Die Titelleiste dort ebenfalls.
@@ -81,7 +84,7 @@ Oberfläche, dazu die Tests der Regelprüfung.
 1. Echte Sticks: Der Intenso-Teststick (64 GB) ist defekt, siehe unten. Mit einem anderen Stick
    Windows-, exFAT- und Persistenz-Stick schreiben und an einem PC starten.
 2. BIOS-Start mit GRUB an einem ISO mit upstream-GRUB testen
-3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, Übersetzungen, Sichern als VHDX
+3. Andere Persistenz-Varianten (z. B. Fedora), Grub4DOS, Übersetzungen
 
 ## Test am echten Stick (2026-12-19)
 

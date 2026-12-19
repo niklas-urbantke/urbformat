@@ -186,6 +186,15 @@ ARM64 und IA32 (zusammen gut 3 MB) mit und legt sie beim Formatieren als
 Laufzeit). Mit GPT wird die Partition als EFI-Systempartition markiert, mit MBR bleibt sie FAT32
 (0x0c), beides startet in OVMF. Die Shell ist nicht für Secure Boot signiert.
 
+### D-025: VHD und VHDX mit eigenem Leser und Schreiber (2026-12-19)
+
+Rufus liest und schreibt VHD/VHDX über die Windows-API. Die gibt es unter Linux und macOS nicht,
+darum hat urbformat einen eigenen Leser für feste und dynamische VHD und VHDX und schreibt
+Sicherungen als dynamisches VHDX mit 32-MiB-Blöcken (wie Hyper-V). Blöcke voller Nullen werden
+nicht gespeichert, die Sicherung eines halb leeren Sticks bleibt klein. Differenzierende Platten
+werden abgelehnt, ebenso ein VHDX mit nicht eingespieltem Protokoll. Geprüft gegen Dateien von
+`qemu-img` und mit `qemu-img check`.
+
 ## Offen
 
 ### O-4: Windows To Go
