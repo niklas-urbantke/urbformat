@@ -19,9 +19,11 @@ const HINTS = {
   iso: "Die Dateien des ISOs werden kopiert, der Stick bleibt beschreibbar.",
   windows: "Windows-Medium: NTFS, install.wim bleibt ganz. UEFI startet über UEFI:NTFS, auch mit Secure Boot.",
   ntfs: "Auf NTFS startet der Stick per UEFI über UEFI:NTFS.",
+  exfat: "Auf exFAT startet der Stick nur per UEFI, über UEFI:NTFS.",
   unsupported: "Dieses Image lässt sich weder im ISO- noch im DD-Modus sinnvoll schreiben.",
   format: "Das Laufwerk bekommt eine leere FAT32-Partition und ist nicht bootfähig.",
   formatNtfs: "Das Laufwerk bekommt eine leere NTFS-Partition und ist nicht bootfähig. macOS liest NTFS nur.",
+  formatExfat: "Das Laufwerk bekommt eine leere exFAT-Partition und ist nicht bootfähig. Windows, macOS und Linux lesen und schreiben exFAT.",
   freedos:
     "FreeDOS startet nur per BIOS, bei neueren PCs nur mit eingeschaltetem CSM. Das Tastaturlayout folgt der Systemsprache.",
 };
@@ -49,14 +51,14 @@ function isoTarget(image) {
   return image.boot && !image.boot.biosUnsupported ? "bios-uefi" : "uefi";
 }
 
-/** Bezeichnungen: FAT erlaubt 11 Großbuchstaben, NTFS 32 beliebige Zeichen. */
-const LABEL_LIMITS = { fat32: 11, ntfs: 32 };
+/** Bezeichnungen: FAT erlaubt 11 Großbuchstaben, exFAT 11 und NTFS 32 beliebige Zeichen. */
+const LABEL_LIMITS = { fat32: 11, exfat: 11, ntfs: 32 };
 
 function applyLabelLimit() {
-  const fat = filesystemSelect.value !== "ntfs";
-  labelInput.maxLength = LABEL_LIMITS[fat ? "fat32" : "ntfs"];
+  const fileSystem = filesystemSelect.value;
+  labelInput.maxLength = LABEL_LIMITS[fileSystem] ?? LABEL_LIMITS.fat32;
   labelInput.value = labelInput.value.slice(0, labelInput.maxLength);
-  if (fat) {
+  if (fileSystem === "fat32") {
     labelInput.value = labelInput.value.toUpperCase();
   }
 }
@@ -70,8 +72,10 @@ function suggestLabel(image) {
 /** Dateisystem im ISO-Modus: wie vom Kern empfohlen, FAT32 nur, wenn alle Dateien passen. */
 function applyFileSystem(image, isoMode) {
   const ntfs = filesystemSelect.querySelector('option[value="ntfs"]');
+  const exfat = filesystemSelect.querySelector('option[value="exfat"]');
   const fat32 = filesystemSelect.querySelector('option[value="fat32"]');
   ntfs.disabled = !isoMode;
+  exfat.disabled = !isoMode;
   fat32.disabled = Boolean(isoMode && image?.boot?.requiresNtfs);
   if (!isoMode) {
     filesystemSelect.value = "fat32";
@@ -84,6 +88,9 @@ function applyFileSystem(image, isoMode) {
 function biosReason(reason) {
   if (reason.startsWith("SYSLINUX needs FAT32")) {
     return "SYSLINUX braucht FAT32, auf NTFS startet der Stick nur per UEFI";
+  }
+  if (reason.startsWith("there is no BIOS boot code for exFAT")) {
+    return "Für exFAT gibt es keinen BIOS-Bootcode";
   }
   if (reason.startsWith("the Windows ISO has no BOOTMGR")) {
     return "Dem Windows-ISO fehlt BOOTMGR";
@@ -108,8 +115,9 @@ function applyMode() {
     }
     partitionSelect.disabled = freedos;
     labelInput.disabled = false;
-    // Leer formatieren geht mit FAT32 und NTFS, FreeDOS startet nur von FAT32.
+    // Leer formatieren geht mit FAT32, NTFS und exFAT, FreeDOS startet nur von FAT32.
     filesystemSelect.querySelector('option[value="ntfs"]').disabled = freedos;
+    filesystemSelect.querySelector('option[value="exfat"]').disabled = freedos;
     filesystemSelect.querySelector('option[value="fat32"]').disabled = false;
     if (freedos) {
       filesystemSelect.value = "fat32";
@@ -117,8 +125,8 @@ function applyMode() {
     filesystemSelect.disabled = freedos;
     applyLabelLimit();
     targetSelect.value = freedos ? "bios" : "none";
-    const ntfs = filesystemSelect.value === "ntfs";
-    modeHint.textContent = freedos ? HINTS.freedos : ntfs ? HINTS.formatNtfs : HINTS.format;
+    const formatHints = { fat32: HINTS.format, ntfs: HINTS.formatNtfs, exfat: HINTS.formatExfat };
+    modeHint.textContent = freedos ? HINTS.freedos : formatHints[filesystemSelect.value];
     document.dispatchEvent(new Event("selection-change"));
     return;
   }
@@ -133,6 +141,9 @@ function applyMode() {
   modeHint.textContent = !image ? HINTS.none : HINTS[mode ?? "unsupported"];
   if (isoMode && filesystemSelect.value === "ntfs") {
     modeHint.textContent = image.boot?.windows ? HINTS.windows : `${HINTS.iso} ${HINTS.ntfs}`;
+  }
+  if (isoMode && filesystemSelect.value === "exfat") {
+    modeHint.textContent = `${HINTS.iso} ${HINTS.exfat}`;
   }
   if (isoMode && image.boot?.biosUnsupported) {
     modeHint.textContent += ` Kein BIOS-Start: ${biosReason(image.boot.biosUnsupported)}.`;
@@ -185,6 +196,9 @@ function biosSupport(image, fileSystem) {
   }
   if (fileSystem === "ntfs") {
     return boot.windows ? null : "SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI";
+  }
+  if (fileSystem === "exfat") {
+    return "there is no BIOS boot code for exFAT, the stick only starts via UEFI";
   }
   // FAT32 statt NTFS bei einem Windows-ISO: BOOTMGR lädt nur der NTFS-Bootcode.
   return "the ISO does not boot via ISOLINUX";
