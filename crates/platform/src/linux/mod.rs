@@ -3,6 +3,7 @@
 
 mod mounts;
 mod sysfs;
+mod udisks;
 
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
@@ -20,6 +21,18 @@ pub fn list_devices() -> Result<Vec<Device>> {
 }
 
 pub fn unmount(device: &Device) -> Result<()> {
+    if running_as_root() {
+        return unmount_directly(device);
+    }
+    // Ohne Root-Rechte hängt udisks2 aus, zuerst die Partitionen, dann das Laufwerk selbst.
+    let disk = kernel_name(device)?;
+    for partition in sysfs::partitions(Path::new("/sys/block"), &disk) {
+        udisks::unmount(&partition)?;
+    }
+    udisks::unmount(&disk)
+}
+
+fn unmount_directly(device: &Device) -> Result<()> {
     // Tiefste Einhängepunkte zuerst, sonst blockieren verschachtelte Mounts.
     let mut mountpoints = device.mountpoints.clone();
     mountpoints.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
@@ -40,6 +53,27 @@ pub fn unmount(device: &Device) -> Result<()> {
 }
 
 pub fn open_for_write(device: &Device) -> Result<File> {
+    if !running_as_root() && udisks::available() {
+        return udisks::open_device(&kernel_name(device)?);
+    }
+    open_directly(device)
+}
+
+fn running_as_root() -> bool {
+    // SAFETY: geteuid hat keine Vorbedingungen und kann nicht fehlschlagen.
+    unsafe { libc::geteuid() == 0 }
+}
+
+/// Kernel name of the drive, e.g. `sde` for `/dev/sde`.
+fn kernel_name(device: &Device) -> Result<String> {
+    device
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| Error::DeviceGone(device.path.display().to_string()))
+}
+
+fn open_directly(device: &Device) -> Result<File> {
     // O_EXCL auf einem Blockgerät schlägt fehl, solange es eingehängt oder
     // anderweitig in Benutzung ist. Das ist die letzte Schutzschicht.
     let path = device.path.display().to_string();

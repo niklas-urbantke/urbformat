@@ -121,7 +121,7 @@ fn related_names(sys_block: &Path, disk: &str) -> Vec<String> {
     names
 }
 
-fn partitions(sys_block: &Path, disk: &str) -> Vec<String> {
+pub fn partitions(sys_block: &Path, disk: &str) -> Vec<String> {
     let dir = sys_block.join(disk);
     list_dir(&dir).into_iter().filter(|entry| dir.join(entry).join("partition").exists()).collect()
 }
