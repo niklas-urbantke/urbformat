@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! BIOS boot in ISO mode. ISOs that boot via ISOLINUX get SYSLINUX on the
-//! stick, which reads the same configuration and modules. Windows media on
-//! NTFS boot through the NTFS boot code, which loads BOOTMGR.
+//! stick, which reads the same configuration and modules. Otherwise ISOs
+//! with GRUB's BIOS modules get GRUB's boot.img and core.img in front of
+//! the first partition, as Rufus does (SYSLINUX has precedence there too).
+//! Windows media on NTFS boot through the NTFS boot code, which loads
+//! BOOTMGR.
 
 use std::io::{Read, Seek};
 
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
-use urbformat_core::{syslinux, windows};
+use urbformat_core::{grub2, syslinux, windows};
 
 use crate::file_system::FileSystem;
 
@@ -23,6 +26,8 @@ pub enum BiosBoot {
     Syslinux { config: Option<String> },
     /// NTFS boot code that loads BOOTMGR from the root directory.
     Bootmgr,
+    /// GRUB's boot.img in the MBR and this core.img behind it.
+    Grub2 { version: String, core: &'static [u8] },
     /// The stick boots via UEFI only, for this reason.
     Unsupported(String),
 }
@@ -40,6 +45,11 @@ impl BiosBoot {
         }
     }
 
+    /// GRUB's core.img lies where GPT keeps its partition table.
+    pub fn needs_mbr(&self) -> bool {
+        matches!(self, BiosBoot::Grub2 { .. })
+    }
+
     /// Whether the SYSLINUX installation replaces this ISO entry.
     pub fn replaces(&self, entry: &Entry) -> bool {
         matches!(self, BiosBoot::Syslinux { .. }) && is_replaced(entry)
@@ -53,16 +63,48 @@ fn file_name(entry: &Entry) -> String {
 /// Decides how the stick boots via BIOS.
 pub fn plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree, file_system: FileSystem) -> Result<BiosBoot> {
     if file_system == FileSystem::Ntfs {
-        return Ok(match windows::detect(tree) {
-            Some(medium) if medium.bios => BiosBoot::Bootmgr,
-            Some(_) => BiosBoot::Unsupported("the Windows ISO has no BOOTMGR, it only starts via UEFI".into()),
-            None => BiosBoot::Unsupported("SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI".into()),
-        });
+        if let Some(medium) = windows::detect(tree) {
+            return Ok(if medium.bios {
+                BiosBoot::Bootmgr
+            } else {
+                BiosBoot::Unsupported("the Windows ISO has no BOOTMGR, it only starts via UEFI".into())
+            });
+        }
     }
-    if file_system == FileSystem::Exfat {
-        return Ok(BiosBoot::Unsupported("there is no BIOS boot code for exFAT, the stick only starts via UEFI".into()));
+    let syslinux = match file_system {
+        FileSystem::Fat32 => syslinux_plan(iso, tree)?,
+        FileSystem::Exfat => BiosBoot::Unsupported("there is no BIOS boot code for exFAT, the stick only starts via UEFI".into()),
+        _ => BiosBoot::Unsupported("SYSLINUX needs FAT32, on NTFS the stick only starts via UEFI".into()),
+    };
+    if syslinux.is_supported() {
+        return Ok(syslinux);
     }
-    syslinux_plan(iso, tree)
+    // Ohne GRUB-Module bleibt die Begründung von SYSLINUX die passende.
+    Ok(grub2_plan(iso, tree)?.unwrap_or(syslinux))
+}
+
+/// GRUB for BIOS, if the ISO has GRUB's BIOS modules; with an unknown
+/// version the reason names it.
+fn grub2_plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Result<Option<BiosBoot>> {
+    let Some(normal) = tree.find(grub2::NORMAL_MODULE).filter(|e| !e.is_dir) else {
+        return Ok(None);
+    };
+    let module = iso.read_file(normal)?;
+    let Some(version) = grub2::version_from_module(&module) else {
+        return Ok(Some(BiosBoot::Unsupported("the version of GRUB on the ISO is unknown".into())));
+    };
+    if let Some(build) = grub2::distribution_build(&module, &version) {
+        return Ok(Some(BiosBoot::Unsupported(format!(
+            "the ISO uses the distribution build {build} of GRUB, urbformat's GRUB {version} does not fit it"
+        ))));
+    }
+    Ok(Some(match grub2::core_image(&version) {
+        Some(core) => BiosBoot::Grub2 { version, core },
+        None => BiosBoot::Unsupported(format!(
+            "the ISO uses GRUB {version}, urbformat brings GRUB {} for BIOS boot",
+            grub2::supported_versions().join(", ")
+        )),
+    }))
 }
 
 fn syslinux_plan<R: Read + Seek>(iso: &mut IsoReader<R>, tree: &Tree) -> Result<BiosBoot> {

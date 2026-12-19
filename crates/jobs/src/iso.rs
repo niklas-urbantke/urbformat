@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, Write};
+use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
@@ -17,7 +17,7 @@ use urbformat_core::filesystem::{
 use urbformat_core::iso9660::{Entry, IsoReader, Tree};
 use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType, Placement};
 use urbformat_core::windows::unattend::{self, Architecture, WindowsOptions};
-use urbformat_core::{secureboot, syslinux, windows};
+use urbformat_core::{grub2, secureboot, syslinux, windows};
 use urbformat_core::progress::{CancelToken, Progress};
 
 use crate::bios::{self, BiosBoot};
@@ -97,10 +97,23 @@ pub struct IsoBootSupport {
     pub uefi: bool,
     /// Why BIOS boot is not possible, `None` if it is.
     pub bios_unsupported: Option<String>,
+    /// BIOS boot for each file system of ISO mode, for a choice other
+    /// than the proposed one.
+    pub bios_by_file_system: Vec<BiosOption>,
     /// UEFI boot loaders that Secure Boot refuses (DBX or SBAT).
     pub revoked_loaders: Vec<RevokedLoader>,
     /// Whether and how the live system keeps changes on a second partition.
     pub persistence: Option<Persistence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiosOption {
+    pub file_system: FileSystem,
+    /// Why BIOS boot is not possible on this file system, `None` if it is.
+    pub unsupported: Option<String>,
+    /// BIOS boot works only with the MBR partition scheme (GRUB).
+    pub needs_mbr: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -133,6 +146,11 @@ pub fn iso_boot_support(image: &std::path::Path) -> Result<IsoBootSupport> {
     let tree = iso.tree()?;
     let file_system = choose_file_system(&tree);
     let bios_unsupported = bios::plan(&mut iso, &tree, file_system)?.reason();
+    let mut bios_by_file_system = Vec::new();
+    for candidate in [FileSystem::Fat32, FileSystem::Ntfs, FileSystem::Exfat] {
+        let plan = bios::plan(&mut iso, &tree, candidate)?;
+        bios_by_file_system.push(BiosOption { file_system: candidate, needs_mbr: plan.needs_mbr(), unsupported: plan.reason() });
+    }
     let revoked_loaders = revoked_loaders(&mut iso, &tree)?;
     Ok(IsoBootSupport {
         file_system,
@@ -140,6 +158,7 @@ pub fn iso_boot_support(image: &std::path::Path) -> Result<IsoBootSupport> {
         requires_ntfs: tree.entries.iter().any(|e| !e.is_dir && e.size > FAT32_MAX_FILE_SIZE),
         uefi: has_uefi_loader(&tree),
         bios_unsupported,
+        bios_by_file_system,
         revoked_loaders,
         persistence: Persistence::detect(&tree),
     })
@@ -170,6 +189,16 @@ fn partition_specs(file_system: FileSystem, label: &str, persistence: Option<(Pe
             },
         ],        FileSystem::Ext2 | FileSystem::Ext3 | FileSystem::Ext4 => unreachable!("run_iso refuses ext"),
     }
+}
+
+/// GRUB's core.img goes into the gap between MBR and first partition.
+fn write_grub_core<W: Write + Seek>(device: &mut W, core: &[u8], partition_offset: u64, sector_size: u64) -> Result<()> {
+    if sector_size + core.len() as u64 > partition_offset {
+        return Err(JobError::Refused("there is no room for GRUB's core.img in front of the first partition".into()));
+    }
+    device.seek(SeekFrom::Start(sector_size))?;
+    device.write_all(core)?;
+    Ok(())
 }
 
 /// Copies the ISO tree onto a volume, with the patched configuration files.
@@ -245,7 +274,10 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
         }
         None => None,
     };
-    let bios_boot = bios::plan(&mut iso, &tree, file_system)?;
+    let mut bios_boot = bios::plan(&mut iso, &tree, file_system)?;
+    if bios_boot.needs_mbr() && job.scheme == PartitionScheme::Gpt {
+        bios_boot = BiosBoot::Unsupported("GRUB needs the MBR partition scheme for BIOS boot".into());
+    }
     let answer_file = match windows::detect(&tree) {
         Some(_) => unattend::answer_file(&job.windows, windows::architecture(&tree).unwrap_or(Architecture::Amd64))?,
         None => None,
@@ -290,7 +322,9 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
     let mut layout = Layout::plan(job.scheme, capacity, sector_size, &partition_specs(file_system, &label, persistence))?;
-    if bios_boot.is_supported() {
+    if let BiosBoot::Grub2 { .. } = bios_boot {
+        layout.mbr_code = MbrCode::BootLoader(grub2::MBR);
+    } else if bios_boot.is_supported() {
         // Beide MBR-Varianten von SYSLINUX starten nur den Bootsektor der ersten
         // Partition, das passt auch für den NTFS-Bootcode von Windows.
         layout.mbr_code = MbrCode::BootLoader(match job.scheme {
@@ -302,6 +336,9 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
     let mut device = AlignedDevice::new(SyncingFile::new(&mut file, job.target.is_device()), capacity, DEFAULT_BLOCK);
     layout.write(&mut device)?;
     let placement = layout.partitions[0].1;
+    if let BiosBoot::Grub2 { core, .. } = &bios_boot {
+        write_grub_core(&mut device, core, placement.offset, sector_size)?;
+    }
     let hidden_sectors = u32::try_from(placement.offset / sector_size).unwrap_or(u32::MAX);
 
     match file_system {
@@ -362,6 +399,14 @@ pub fn run_iso(job: &IsoJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(J
             urbformat_platform::drop_caches(&file).during("dropping caches")?;
         }
         let mut device = AlignedDevice::new(&mut file, capacity, DEFAULT_BLOCK);
+        if let BiosBoot::Grub2 { core, .. } = &bios_boot {
+            let mut stored = vec![0u8; core.len()];
+            device.seek(SeekFrom::Start(sector_size))?;
+            device.read_exact(&mut stored)?;
+            if stored != *core {
+                return Err(JobError::Refused("verification of GRUB's core.img failed".into()));
+            }
+        }
         match file_system {
             FileSystem::Fat32 => {
                 let slice = PartitionSlice::new(&mut device, placement.offset, placement.size)?;
