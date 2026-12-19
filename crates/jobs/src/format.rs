@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Formats a drive with one partition: empty and not bootable, the most
-//! common use of a USB stick (FAT32, NTFS or exFAT), or FAT32 with FreeDOS
-//! for BIOS updates and firmware tools.
+//! common use of a USB stick (FAT32, NTFS, exFAT or ext), or FAT32 with
+//! FreeDOS for BIOS updates and firmware tools, or with the UEFI shell.
 
 use std::io::Write;
 
 use urbformat_core::aligned::{AlignedDevice, DEFAULT_BLOCK};
 use urbformat_core::bootcode::NOT_BOOTABLE_DRIVE;
-use urbformat_core::{freedos, syslinux};
+use urbformat_core::{freedos, syslinux, uefi_shell};
 use urbformat_core::filesystem::{ExfatWriter, Fat32Writer, NtfsWriter, PartitionSlice};
-use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec};
+use urbformat_core::partition::{Layout, MbrCode, PartitionScheme, PartitionSpec, PartitionType};
 use urbformat_core::progress::CancelToken;
 
 use crate::file_system::FileSystem;
@@ -24,6 +24,8 @@ pub enum FormatBoot {
     None,
     /// FreeDOS, with a keyboard layout such as "de" (`None`: US layout).
     FreeDos { keyboard: Option<String> },
+    /// The UEFI shell as default boot file, for x64, AArch64 and IA32.
+    UefiShell,
 }
 
 #[derive(Debug, Clone)]
@@ -41,12 +43,20 @@ pub struct FormatJob {
 /// Returns the label as written (adjusted to the rules of the file system).
 pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn FnMut(JobProgress)) -> Result<String> {
     on_progress(JobProgress { phase: Phase::Preparing, done: 0, total: None });
-    if job.boot != FormatBoot::None && job.scheme != PartitionScheme::Mbr {
+    let freedos = matches!(job.boot, FormatBoot::FreeDos { .. });
+    if freedos && job.scheme != PartitionScheme::Mbr {
         // DOS kennt keine GPT, das BIOS startet es nur von einer MBR-Partition.
         return Err(JobError::Refused("FreeDOS needs the MBR partition scheme".into()));
     }
-    if job.boot != FormatBoot::None && job.file_system != FileSystem::Fat32 {
-        return Err(JobError::Refused("FreeDOS needs FAT32".into()));
+    // UEFI liest sicher nur FAT, darum auch die Shell nur auf FAT32.
+    match job.boot {
+        FormatBoot::FreeDos { .. } if job.file_system != FileSystem::Fat32 => {
+            return Err(JobError::Refused("FreeDOS needs FAT32".into()));
+        }
+        FormatBoot::UefiShell if job.file_system != FileSystem::Fat32 => {
+            return Err(JobError::Refused("the UEFI shell needs FAT32".into()));
+        }
+        _ => {}
     }
     let opened = target::open(&job.target, job.include_fixed, false)?;
     let mut file = opened.file;
@@ -63,10 +73,15 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
     on_progress(JobProgress { phase: Phase::Formatting, done: 0, total: None });
     let label = job.file_system.label(&job.label);
     let sector_size = u64::from(opened.sector_size.unwrap_or(512));
-    let spec = PartitionSpec { kind: job.file_system.partition_type(), size: None, name: label.clone() };
+    // Mit GPT bekommt die Shell eine EFI-Systempartition, die Firmware sucht dort zuerst.
+    let kind = match (&job.boot, job.scheme) {
+        (FormatBoot::UefiShell, PartitionScheme::Gpt) => PartitionType::EfiSystem,
+        _ => job.file_system.partition_type(),
+    };
+    let spec = PartitionSpec { kind, size: None, name: label.clone() };
     let mut layout = Layout::plan(job.scheme, capacity, sector_size, &[spec])?;
     layout.mbr_code = match job.boot {
-        FormatBoot::None => MbrCode::Message(NOT_BOOTABLE_DRIVE),
+        FormatBoot::None | FormatBoot::UefiShell => MbrCode::Message(NOT_BOOTABLE_DRIVE),
         FormatBoot::FreeDos { .. } => MbrCode::BootLoader(syslinux::MBR),
     };
     let placement = layout.partitions[0].1;
@@ -78,8 +93,10 @@ pub fn run_format(job: &FormatJob, cancel: &CancelToken, on_progress: &mut dyn F
         match job.file_system {
             FileSystem::Fat32 => {
                 let mut volume = Fat32Writer::new(slice, placement.size, sector_size as u32, &label, hidden_sectors)?;
-                if let FormatBoot::FreeDos { keyboard } = &job.boot {
-                    freedos::install_on(&mut volume, keyboard.as_deref())?;
+                match &job.boot {
+                    FormatBoot::FreeDos { keyboard } => freedos::install_on(&mut volume, keyboard.as_deref())?,
+                    FormatBoot::UefiShell => uefi_shell::install_on(&mut volume)?,
+                    FormatBoot::None => {}
                 }
                 volume.finish()?;
             }
@@ -150,6 +167,32 @@ mod tests {
         reader.read_file(&["AUTOEXEC.BAT".to_string()], &mut |data| Ok(std::io::copy(data, &mut autoexec).map(|_| ())?)).unwrap();
         assert!(String::from_utf8(autoexec).unwrap().contains("KEYB DE"));
         assert!(reader.list("LOCALE").unwrap().iter().any(|name| name == "KEYB.EXE"));
+    }
+
+    #[test]
+    fn installs_the_uefi_shell() {
+        let out = tempfile::NamedTempFile::new().unwrap();
+        let mut job = FormatJob {
+            target: Target::File(out.path().into()),
+            scheme: PartitionScheme::Gpt,
+            label: "UEFI_SHELL".into(),
+            file_system: FileSystem::Ntfs,
+            include_fixed: false,
+            file_size: Some(64 * 1024 * 1024),
+            boot: FormatBoot::UefiShell,
+        };
+        assert!(run_format(&job, &CancelToken::new(), &mut |_| {}).is_err());
+        job.file_system = FileSystem::Fat32;
+        run_format(&job, &CancelToken::new(), &mut |_| {}).unwrap();
+        let mut disk = std::fs::OpenOptions::new().read(true).write(true).open(out.path()).unwrap();
+        let slice = PartitionSlice::new(&mut disk, 1024 * 1024, 62 * 1024 * 1024).unwrap();
+        let mut reader = FatReader::open(slice).unwrap();
+        let mut shell = Vec::new();
+        reader.read_file(&["EFI".to_string(), "BOOT".to_string(), "BOOTX64.EFI".to_string()], &mut |data| {
+            Ok(std::io::copy(data, &mut shell).map(|_| ())?)
+        }).unwrap();
+        assert_eq!(shell.as_slice(), urbformat_core::uefi_shell::BOOT_FILES[0].1);
+        assert_eq!(reader.list("EFI/BOOT").unwrap().len(), 3);
     }
 
     #[test]

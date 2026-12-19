@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Formats a drive with one partition, empty (FAT32 or NTFS) or with FreeDOS.
+//! Formats a drive with one partition, empty or with FreeDOS or the UEFI shell.
 
 use std::path::PathBuf;
 
@@ -18,6 +18,7 @@ pub struct Args {
     pub include_fixed: bool,
     pub size: Option<u64>,
     pub freedos: bool,
+    pub uefi_shell: bool,
     /// FreeDOS keyboard layout or language, e.g. "de"; `None`: US layout.
     pub keyboard: Option<String>,
 }
@@ -36,6 +37,8 @@ pub fn run(args: &Args) -> super::Result {
             // Sprachcodes wie "de-AT" werden auf das FreeDOS-Layout abgebildet.
             let keyboard = args.keyboard.as_deref().and_then(urbformat_core::freedos::keyboard_layout);
             FormatBoot::FreeDos { keyboard: keyboard.map(str::to_string) }
+        } else if args.uefi_shell {
+            FormatBoot::UefiShell
         } else {
             FormatBoot::None
         },
@@ -45,7 +48,11 @@ pub fn run(args: &Args) -> super::Result {
         display.update(p.phase, Progress { done: p.done, total: p.total })
     })?;
     display.finish();
-    let extra = if args.freedos { " and FreeDOS" } else { "" };
+    let extra = match (args.freedos, args.uefi_shell) {
+        (true, _) => " and FreeDOS".to_string(),
+        (_, true) => format!(" and the UEFI shell {}", urbformat_core::uefi_shell::VERSION),
+        _ => String::new(),
+    };
     println!("Formatted {name} with {}{extra}, label {label}.", args.file_system);
     Ok(())
 }
