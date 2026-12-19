@@ -12,7 +12,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use crate::{Device, Error, Result};
+use crate::{Device, DriveFile, Error, Result};
 
 pub fn list_devices() -> Result<Vec<Device>> {
     let mounts = mounts::parse_mountinfo(&fs::read_to_string("/proc/self/mountinfo")?);
@@ -52,19 +52,19 @@ fn unmount_directly(device: &Device) -> Result<()> {
     Ok(())
 }
 
-pub fn open_for_write(device: &Device) -> Result<File> {
+pub fn open_for_write(device: &Device) -> Result<DriveFile> {
     if !running_as_root() && udisks::available() {
-        return udisks::open_device(&kernel_name(device)?);
+        return udisks::open_device(&kernel_name(device)?).map(DriveFile::new);
     }
-    open_directly(device)
+    open_directly(device).map(DriveFile::new)
 }
 
-pub fn open_for_read(device: &Device) -> Result<File> {
+pub fn open_for_read(device: &Device) -> Result<DriveFile> {
     if !running_as_root() && udisks::available() {
-        return udisks::open_device_read_only(&kernel_name(device)?);
+        return udisks::open_device_read_only(&kernel_name(device)?).map(DriveFile::new);
     }
     let path = device.path.display().to_string();
-    File::open(&device.path).map_err(|error| match error.raw_os_error() {
+    File::open(&device.path).map(DriveFile::new).map_err(|error| match error.raw_os_error() {
         Some(libc::EACCES) | Some(libc::EPERM) => Error::PermissionDenied(path),
         _ => Error::Io(error),
     })

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Opening the write target, shared by all jobs.
 
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::path::PathBuf;
 
-use urbformat_platform::Device;
+use urbformat_platform::{Device, DriveFile};
 
 use crate::{JobError, Result};
 
@@ -22,7 +22,7 @@ impl Target {
 
 /// Opened target with what is known about its geometry.
 pub(crate) struct OpenTarget {
-    pub file: File,
+    pub file: DriveFile,
     pub capacity: Option<u64>,
     pub sector_size: Option<u32>,
 }
@@ -48,7 +48,7 @@ pub(crate) fn open(target: &Target, include_fixed: bool, truncate_file: bool) ->
         Target::File(path) => {
             let file = OpenOptions::new().read(true).write(true).create(true).truncate(truncate_file).open(path)?;
             let length = file.metadata()?.len();
-            Ok(OpenTarget { file, capacity: (length > 0).then_some(length), sector_size: None })
+            Ok(OpenTarget { file: file.into(), capacity: (length > 0).then_some(length), sector_size: None })
         }
     }
 }
